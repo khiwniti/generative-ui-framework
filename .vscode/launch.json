@@ -1,0 +1,13 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "C/C++ Runner: Debug Session",
+      "type": "lldb",
+      "request": "launch",
+      "args": [],
+      "cwd": "/Users/khiwn/generative-ui-framework",
+      "program": "/Users/khiwn/generative-ui-framework/build/Debug/outDebug"
+    }
+  ]
+}
