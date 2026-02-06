@@ -1,0 +1,4 @@
+# file: /Users/khiwn/generative-ui-framework/packages/server/src/api/state_routes.py
+# hypothesis_version: 6.151.5
+
+[500, '/api/state', '/{session_id}', '/{session_id}/all', 'cleared', 'deleted', 'key', 'session_id', 'state', 'status', 'success', 'value']

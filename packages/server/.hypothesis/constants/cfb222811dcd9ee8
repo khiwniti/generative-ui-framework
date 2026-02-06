@@ -1,0 +1,4 @@
+# file: /Users/khiwn/generative-ui-framework/packages/server/src/main.py
+# hypothesis_version: 6.151.5
+
+[30.0, 60.0, 8000, '*', '/', '/health', '/ws', '0.0.0.0', '0.1.0', '__main__', 'active_connections', 'api', 'healthy', 'name', 'running', 'services', 'status', 'up', 'version', 'websocket']

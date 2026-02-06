@@ -1,0 +1,4 @@
+# file: /Users/khiwn/generative-ui-framework/packages/server/src/api/component_routes.py
+# hypothesis_version: 6.151.5
+
+[201, 204, 400, 404, 409, 500, '/', '/api/components', '/{component_id}', 'Component version', 'components', 'latest']

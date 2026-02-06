@@ -1,0 +1,4 @@
+# file: /Users/khiwn/generative-ui-framework/packages/server/src/models/component.py
+# hypothesis_version: 6.151.5
+
+['1.0.0', 'Additional metadata', 'Child components', 'Component category', 'Component props', 'Component state', 'Component tags', 'Component type', 'Component version', 'ComponentInstance', 'Default prop values', 'Display name', 'Semantic version', 'Usage examples', 'allow', 'button', 'card', 'checkbox', 'container', 'custom', 'forbid', 'form', 'input', 'radio', 'select', 'text']

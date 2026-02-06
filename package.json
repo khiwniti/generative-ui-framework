@@ -1,0 +1,45 @@
+{
+  "name": "generative-ui-framework",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI-powered generative UI framework - monorepo",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "format": "npm run format --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "clean": "npm run clean --workspaces --if-present && rm -rf node_modules",
+    "client:dev": "npm run dev -w @generative-ui/client",
+    "client:build": "npm run build -w @generative-ui/client",
+    "client:test": "npm run test -w @generative-ui/client",
+    "server:dev": "cd packages/server && python -m uvicorn src.main:app --reload",
+    "server:test": "cd packages/server && pytest",
+    "server:lint": "cd packages/server && ruff check src tests && black --check src tests && mypy src",
+    "server:format": "cd packages/server && black src tests && ruff check --fix src tests"
+  },
+  "keywords": [
+    "ai",
+    "ui",
+    "generative",
+    "framework",
+    "react",
+    "fastapi",
+    "langchain",
+    "crewai",
+    "autogen"
+  ],
+  "author": "Generative UI Team",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0",
+    "npm": ">=9.0.0"
+  },
+  "devDependencies": {
+    "prettier": "^3.1.0"
+  }
+}

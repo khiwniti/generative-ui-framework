@@ -1,0 +1,4 @@
+# file: /Users/khiwn/generative-ui-framework/packages/server/src/models/message.py
+# hypothesis_version: 6.151.5
+
+['Message payload', 'Message timestamp', 'Type of the message', 'agent_action', 'agent_response', 'component_create', 'component_delete', 'component_get', 'component_update', 'connect', 'disconnect', 'error', 'navigate', 'ping', 'pong', 'state_delete', 'state_get', 'state_set', 'state_update', 'use_enum_values']
