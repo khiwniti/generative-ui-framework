@@ -1,285 +1,245 @@
-# Structure Template
+# Structure
 
-Template for `.planning/codebase/STRUCTURE.md` - captures physical file organization.
+Directory layout, key file locations, and naming conventions.
 
-**Purpose:** Document where things physically live in the codebase. Answers "where do I put X?"
-
----
-
-## File Template
-
-```markdown
-# Codebase Structure
-
-**Analysis Date:** [YYYY-MM-DD]
-
-## Directory Layout
-
-[ASCII box-drawing tree of top-level directories with purpose - use ├── └── │ characters for tree structure only]
+## Top-Level Structure
 
 ```
-[project-root]/
-├── [dir]/          # [Purpose]
-├── [dir]/          # [Purpose]
-├── [dir]/          # [Purpose]
-└── [file]          # [Purpose]
+generative-ui-framework/
+├── package.json              # npm workspace root
+├── package-lock.json         # npm lock file
+├── .prettierrc               # Prettier config (all TS packages)
+├── .gitignore                # Git ignore patterns
+├── Makefile                  # Python server dev tasks
+├── docker-compose.yml        # Redis service
+├── CLAUDE.md                 # Claude Code instructions
+│
+├── packages/                 # npm workspaces
+│   ├── client/               # @generative-ui/client (core SDK)
+│   ├── server/               # generative-ui-server (FastAPI backend)
+│   ├── demo/                 # @generative-ui/demo (example app)
+│   ├── example-agent-chat/   # @generative-ui/example-agent-chat
+│   ├── ag-ui-client/         # @ag-ui/client (stub)
+│   └── ag-ui-proto/          # @ag-ui/proto (stub)
+│
+├── frontend/                 # Legacy/stale frontend (superseded)
+├── backend/                  # Legacy/stale backend (superseded)
+├── specs/                    # Feature specifications (Speckit format)
+└── .planning/                # GSD planning documents
+    └── codebase/             # Codebase mapping documents
 ```
 
-## Directory Purposes
+## Client Package (`packages/client/`)
 
-**[Directory Name]:**
-- Purpose: [What lives here]
-- Contains: [Types of files: e.g., "*.ts source files", "component directories"]
-- Key files: [Important files in this directory]
-- Subdirectories: [If nested, describe structure]
+```
+packages/client/
+├── package.json              # @generative-ui/client, version 0.1.0
+├── tsconfig.json             # TypeScript config (strict, ES2020)
+├── tsconfig.build.json       # Build config (declaration output)
+├── tsconfig.node.json        # Node-specific TS config
+├── vite.config.ts            # Vite + Vitest + library build config
+│
+├── src/
+│   ├── index.ts              # Barrel exports (public API)
+│   ├── index.test.ts         # Basic SDK tests
+│   │
+│   ├── components/           # React components
+│   │   ├── GenerativeUIProvider.tsx   # Context provider
+│   │   ├── DynamicComponent.tsx       # Dynamic renderer
+│   │   ├── ErrorBoundary.tsx          # Error boundary wrapper
+│   │   ├── ComponentRegistry.ts       # Client-side component cache
+│   │   ├── ComponentMap.ts            # Component ID → renderer mapping
+│   │   ├── useComponentState.ts       # Hook for component state
+│   │   └── defaults/                  # Default component implementations
+│   │       ├── index.ts
+│   │       ├── Button.tsx
+│   │       ├── Card.tsx
+│   │       ├── Checkbox.tsx
+│   │       ├── Container.tsx
+│   │       ├── Form.tsx
+│   │       ├── Input.tsx
+│   │       ├── Select.tsx
+│   │       └── Text.tsx
+│   │
+│   ├── websocket/            # WebSocket client
+│   │   └── WebSocketClient.ts         # Auto-reconnect, offline queue
+│   │
+│   ├── state/                # Client state management
+│   │   └── StateManager.ts            # Sync with server via WS
+│   │
+│   ├── theme/                # Theme system
+│   │   ├── ThemeManager.ts            # CSS custom properties
+│   │   └── types.ts                   # Theme type definitions
+│   │
+│   ├── types/                # TypeScript types
+│   │   ├── index.ts                   # MessageType enum, WebSocketConfig
+│   │   └── components.ts              # ComponentType, ComponentDefinition, ComponentInstance
+│   │
+│   ├── protocol/             # AG-UI protocol
+│   │   ├── index.ts                   # Protocol exports
+│   │   ├── ag-ui-events.ts            # Event type definitions
+│   │   └── agent-client.ts            # Agent WebSocket client
+│   │
+│   └── test/                 # Test utilities
+│       └── setup.ts                   # Vitest setup
+│
+└── tests/                    # Test files
+    ├── setup.ts                      # Vitest setup (duplicate)
+    ├── GenerativeUIProvider.test.tsx
+    ├── WebSocketClient.test.ts
+    ├── StateManager.test.ts
+    ├── ComponentRegistry.test.ts
+    ├── DynamicComponent.test.tsx
+    ├── ErrorBoundary.test.tsx
+    ├── ThemeManager.test.ts
+    └── useComponentState.test.tsx
+```
 
-**[Directory Name]:**
-- Purpose: [What lives here]
-- Contains: [Types of files]
-- Key files: [Important files]
-- Subdirectories: [Structure]
+## Server Package (`packages/server/`)
 
-## Key File Locations
+```
+packages/server/
+├── pyproject.toml            # Python project config, deps, tool config
+├── Makefile                  # Dev task shortcuts
+│
+├── src/
+│   ├── __init__.py           # Package docstring, version
+│   ├── main.py               # FastAPI app entry point
+│   ├── config.py             # ⚠️ EMPTY — settings not implemented
+│   │
+│   ├── core/                 # Core services
+│   │   ├── __init__.py       # Exports ComponentRegistry, StateManager, WebSocketManager
+│   │   ├── websocket_manager.py    # Connection management (281 lines)
+│   │   ├── state_manager.py        # Redis state management (328 lines)
+│   │   ├── component_registry.py   # Component storage (352 lines)
+│   │   ├── ui_action_registry.py   # Agent tool definitions (436 lines)
+│   │   └── agent_session_manager.py # ⚠️ EMPTY
+│   │
+│   ├── api/                  # REST API routes
+│   │   ├── __init__.py       # Exports routers
+│   │   ├── component_routes.py     # /api/components CRUD (178 lines)
+│   │   ├── state_routes.py         # /api/state CRUD (168 lines)
+│   │   └── chat_routes.py          # ⚠️ EMPTY
+│   │
+│   ├── adapters/             # AI framework adapters
+│   │   ├── __init__.py       # Exports with optional imports
+│   │   ├── base.py                 # AgentAdapter ABC (196 lines)
+│   │   ├── openai_adapter.py       # OpenAI adapter (233 lines)
+│   │   ├── langchain_adapter.py    # LangChain adapter (optional dep)
+│   │   └── crewai_adapter.py       # CrewAI adapter (optional dep)
+│   │
+│   ├── models/               # Pydantic data models
+│   │   ├── __init__.py       # Re-exports
+│   │   ├── component.py            # ComponentDefinition, ComponentType, etc. (94 lines)
+│   │   ├── message.py              # Message, MessageType enum (52 lines)
+│   │   ├── agent.py                # AgentResponse, ToolCall (31 lines)
+│   │   ├── state.py                # ⚠️ EMPTY
+│   │   └── session.py              # ⚠️ EMPTY
+│   │
+│   ├── services/             # Business logic services
+│   │   ├── __init__.py       # ⚠️ EMPTY
+│   │   ├── llm_service.py          # ⚠️ STUB (33 lines, echo response)
+│   │   └── ui_action_registry.py   # ⚠️ STUB (32 lines)
+│   │
+│   ├── components/           # Default component definitions
+│   │   ├── __init__.py       # Exports get_default_components
+│   │   ├── defaults.py             # Default component definitions (300 lines)
+│   │   └── validator.py            # Security/a11y validator (300 lines)
+│   │
+│   └── monitoring/           # Observability
+│       ├── logger.py               # Structured JSON logging (171 lines)
+│       └── metrics.py              # In-memory metrics (288 lines)
+│
+└── tests/                    # Test files
+    ├── __init__.py
+    ├── test_main.py                # Root/health endpoint tests (31 lines)
+    ├── test_state_manager.py       # Property-based state tests (282 lines)
+    ├── test_component_registry.py  # Property-based component tests (279 lines)
+    └── test_websocket_lifecycle.py # WS connection tests (153 lines)
+```
 
-**Entry Points:**
-- [Path]: [Purpose: e.g., "CLI entry point"]
-- [Path]: [Purpose: e.g., "Server startup"]
+## Example Agent Chat (`packages/example-agent-chat/`)
 
-**Configuration:**
-- [Path]: [Purpose: e.g., "TypeScript config"]
-- [Path]: [Purpose: e.g., "Build configuration"]
-- [Path]: [Purpose: e.g., "Environment variables"]
+```
+packages/example-agent-chat/
+├── package.json              # @generative-ui/example-agent-chat
+├── tsconfig.json
+├── tsconfig.build.json
+├── vite.config.ts            # Port 3001, proxy to :8000
+│
+├── src/
+│   ├── index.ts              # Barrel exports
+│   ├── components/           # Chat UI components
+│   ├── hooks/                # React hooks
+│   │   └── useAgentChat.ts   # Agent chat hook
+│   └── types/                # Type definitions
+│
+└── tests/
+    ├── setup.ts
+    ├── useAgentChat.test.ts  # Hook tests (182 lines)
+    ├── properties.test.ts    # Property-based tests (200 lines)
+    ├── DynamicForm.test.tsx  # Form component tests (200 lines)
+    └── Message.test.tsx      # Message component tests
+```
 
-**Core Logic:**
-- [Path]: [Purpose: e.g., "Business services"]
-- [Path]: [Purpose: e.g., "Database models"]
-- [Path]: [Purpose: e.g., "API routes"]
+## Demo App (`packages/demo/`)
 
-**Testing:**
-- [Path]: [Purpose: e.g., "Unit tests"]
-- [Path]: [Purpose: e.g., "Test fixtures"]
+```
+packages/demo/
+├── package.json              # @generative-ui/demo
+├── vite.config.ts            # Alias to ../client/src
+├── server.py                 # Mock WebSocket server (123 lines)
+└── src/
+    ├── main.tsx              # React entry point
+    ├── ChatApp.tsx           # Chat application component
+    └── index.css             # Styles
+```
 
-**Documentation:**
-- [Path]: [Purpose: e.g., "User-facing docs"]
-- [Path]: [Purpose: e.g., "Developer guide"]
+## Specs (`specs/`)
+
+```
+specs/
+├── 001-generative-ui-framework/   # Speckit feature spec
+│   ├── spec.md                    # Feature specification (121 lines)
+│   ├── plan.md                    # Implementation plan (200 lines)
+│   ├── tasks.md                   # Task breakdown (200 lines)
+│   ├── research.md                # Research findings
+│   ├── data-model.md              # Data model specification
+│   ├── quickstart.md              # Quick start guide
+│   └── .speckit.json              # Speckit config
+└── generative-ui-framework/       # Duplicate/older spec
+    ├── requirements.md
+    ├── tasks.md
+    ├── design.md
+    └── .speckit.json
+```
+
+## Legacy Directories
+
+### `frontend/`
+- Contains only type stubs (`src/types/`) and utilities (`src/utils/`)
+- Superseded by `packages/client/`
+- Has its own `vite.config.ts` and `package.json`
+
+### `backend/`
+- Contains models, adapters, api, registry, utils subdirectories
+- Only `__init__.py` files (mostly empty) and a few model/utility files
+- 411 total lines across all files
+- Superseded by `packages/server/`
 
 ## Naming Conventions
 
-**Files:**
-- [Pattern]: [Example: e.g., "kebab-case.ts for modules"]
-- [Pattern]: [Example: e.g., "PascalCase.tsx for React components"]
-- [Pattern]: [Example: e.g., "*.test.ts for test files"]
+### Python
+- Files: `snake_case.py`
+- Classes: `PascalCase` (e.g., `StateManager`, `ComponentRegistry`)
+- Functions: `snake_case`
+- Constants: `UPPER_SNAKE_CASE`
+- Test files: `test_*.py`
+- Modules with setters: module-level `Optional` + `set_*()` function
 
-**Directories:**
-- [Pattern]: [Example: e.g., "kebab-case for feature directories"]
-- [Pattern]: [Example: e.g., "plural names for collections"]
-
-**Special Patterns:**
-- [Pattern]: [Example: e.g., "index.ts for directory exports"]
-- [Pattern]: [Example: e.g., "__tests__ for test directories"]
-
-## Where to Add New Code
-
-**New Feature:**
-- Primary code: [Directory path]
-- Tests: [Directory path]
-- Config if needed: [Directory path]
-
-**New Component/Module:**
-- Implementation: [Directory path]
-- Types: [Directory path]
-- Tests: [Directory path]
-
-**New Route/Command:**
-- Definition: [Directory path]
-- Handler: [Directory path]
-- Tests: [Directory path]
-
-**Utilities:**
-- Shared helpers: [Directory path]
-- Type definitions: [Directory path]
-
-## Special Directories
-
-[Any directories with special meaning or generation]
-
-**[Directory]:**
-- Purpose: [e.g., "Generated code", "Build output"]
-- Source: [e.g., "Auto-generated by X", "Build artifacts"]
-- Committed: [Yes/No - in .gitignore?]
-
----
-
-*Structure analysis: [date]*
-*Update when directory structure changes*
-```
-
-<good_examples>
-```markdown
-# Codebase Structure
-
-**Analysis Date:** 2025-01-20
-
-## Directory Layout
-
-```
-get-shit-done/
-├── bin/                # Executable entry points
-├── commands/           # Slash command definitions
-│   └── gsd/           # GSD-specific commands
-├── get-shit-done/     # Skill resources
-│   ├── references/    # Principle documents
-│   ├── templates/     # File templates
-│   └── workflows/     # Multi-step procedures
-├── src/               # Source code (if applicable)
-├── tests/             # Test files
-├── package.json       # Project manifest
-└── README.md          # User documentation
-```
-
-## Directory Purposes
-
-**bin/**
-- Purpose: CLI entry points
-- Contains: install.js (installer script)
-- Key files: install.js - handles npx installation
-- Subdirectories: None
-
-**commands/gsd/**
-- Purpose: Slash command definitions for Claude Code
-- Contains: *.md files (one per command)
-- Key files: new-project.md, plan-phase.md, execute-plan.md
-- Subdirectories: None (flat structure)
-
-**get-shit-done/references/**
-- Purpose: Core philosophy and guidance documents
-- Contains: principles.md, questioning.md, plan-format.md
-- Key files: principles.md - system philosophy
-- Subdirectories: None
-
-**get-shit-done/templates/**
-- Purpose: Document templates for .planning/ files
-- Contains: Template definitions with frontmatter
-- Key files: project.md, roadmap.md, plan.md, summary.md
-- Subdirectories: codebase/ (new - for stack/architecture/structure templates)
-
-**get-shit-done/workflows/**
-- Purpose: Reusable multi-step procedures
-- Contains: Workflow definitions called by commands
-- Key files: execute-plan.md, research-phase.md
-- Subdirectories: None
-
-## Key File Locations
-
-**Entry Points:**
-- `bin/install.js` - Installation script (CLI entry point)
-
-**Configuration:**
-- `package.json` - Project metadata, dependencies, bin entry
-- `.gitignore` - Excluded files
-
-**Core Logic:**
-- `bin/install.js` - All installation logic (file copying, path replacement)
-
-**Testing:**
-- `tests/` - Test files (if present)
-
-**Documentation:**
-- `README.md` - User-facing installation and usage guide
-- `copilot-instructions.md` - Instructions for Claude Code when working in this repo
-
-## Naming Conventions
-
-**Files:**
-- kebab-case.md: Markdown documents
-- kebab-case.js: JavaScript source files
-- UPPERCASE.md: Important project files (README, CLAUDE, CHANGELOG)
-
-**Directories:**
-- kebab-case: All directories
-- Plural for collections: templates/, commands/, workflows/
-
-**Special Patterns:**
-- {command-name}.md: Slash command definition
-- *-template.md: Could be used but templates/ directory preferred
-
-## Where to Add New Code
-
-**New Slash Command:**
-- Primary code: `commands/gsd/{command-name}.md`
-- Tests: `tests/commands/{command-name}.test.js` (if testing implemented)
-- Documentation: Update `README.md` with new command
-
-**New Template:**
-- Implementation: `get-shit-done/templates/{name}.md`
-- Documentation: Template is self-documenting (includes guidelines)
-
-**New Workflow:**
-- Implementation: `get-shit-done/workflows/{name}.md`
-- Usage: Reference from command with `@~/.copilot/get-shit-done/workflows/{name}.md`
-
-**New Reference Document:**
-- Implementation: `get-shit-done/references/{name}.md`
-- Usage: Reference from commands/workflows as needed
-
-**Utilities:**
-- No utilities yet (`install.js` is monolithic)
-- If extracted: `src/utils/`
-
-## Special Directories
-
-**get-shit-done/**
-- Purpose: Resources installed to ~/.copilot/
-- Source: Copied by bin/install.js during installation
-- Committed: Yes (source of truth)
-
-**commands/**
-- Purpose: Slash commands installed to ~/.copilot/commands/
-- Source: Copied by bin/install.js during installation
-- Committed: Yes (source of truth)
-
----
-
-*Structure analysis: 2025-01-20*
-*Update when directory structure changes*
-```
-</good_examples>
-
-<guidelines>
-**What belongs in STRUCTURE.md:**
-- Directory layout (ASCII box-drawing tree for structure visualization)
-- Purpose of each directory
-- Key file locations (entry points, configs, core logic)
-- Naming conventions
-- Where to add new code (by type)
-- Special/generated directories
-
-**What does NOT belong here:**
-- Conceptual architecture (that's ARCHITECTURE.md)
-- Technology stack (that's STACK.md)
-- Code implementation details (defer to code reading)
-- Every single file (focus on directories and key files)
-
-**When filling this template:**
-- Use `tree -L 2` or similar to visualize structure
-- Identify top-level directories and their purposes
-- Note naming patterns by observing existing files
-- Locate entry points, configs, and main logic areas
-- Keep directory tree concise (max 2-3 levels)
-
-**Tree format (ASCII box-drawing characters for structure only):**
-```
-root/
-├── dir1/           # Purpose
-│   ├── subdir/    # Purpose
-│   └── file.ts    # Purpose
-├── dir2/          # Purpose
-└── file.ts        # Purpose
-```
-
-**Useful for phase planning when:**
-- Adding new features (where should files go?)
-- Understanding project organization
-- Finding where specific logic lives
-- Following existing conventions
-</guidelines>
+### TypeScript
+- Files: `PascalCase.tsx` for components, `camelCase.ts` for utilities
+- Components: `PascalCase` (e.g., `GenerativeUIProvider`, `DynamicComponent`)
+- Hooks: `usePascalCase` (e.g., `useAgentChat`, `useComponentState`)
+- Types: `PascalCase` interfaces/enums
+- Test files: `*.test.ts` / `*.test.tsx`

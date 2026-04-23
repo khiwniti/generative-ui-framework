@@ -1,480 +1,204 @@
-# Testing Patterns Template
+# Testing
 
-Template for `.planning/codebase/TESTING.md` - captures test framework and patterns.
+Test frameworks, structure, mocking strategies, and coverage practices.
 
-**Purpose:** Document how tests are written and run. Guide for adding tests that match existing patterns.
+## Test Frameworks
 
----
+### Frontend: Vitest + fast-check + Testing Library
 
-## File Template
+- **Test Runner**: Vitest 1.x
+- **Property-Based Testing**: fast-check ^3.15.0 (100+ iterations per property)
+- **Component Testing**: @testing-library/react ^14.1.0
+- **User Events**: @testing-library/user-event ^14.5.0 (in example-agent-chat)
+- **DOM Environment**: jsdom ^23.0.0
+- **Coverage**: @vitest/coverage-v8 ^1.0.0
 
-```markdown
-# Testing Patterns
+### Backend: pytest + hypothesis
 
-**Analysis Date:** [YYYY-MM-DD]
+- **Test Runner**: pytest >=7.4.0
+- **Property-Based Testing**: hypothesis >=6.92.0
+- **Async Support**: pytest-asyncio >=0.23.0 (auto mode)
+- **Coverage**: pytest-cov >=4.1.0 (term-missing + HTML report)
+- **HTTP Testing**: `fastapi.testclient.TestClient`
 
-## Test Framework
+## Test File Locations
 
-**Runner:**
-- [Framework: e.g., "Jest 29.x", "Vitest 1.x"]
-- [Config: e.g., "jest.config.js in project root"]
+### Frontend Tests
 
-**Assertion Library:**
-- [Library: e.g., "built-in expect", "chai"]
-- [Matchers: e.g., "toBe, toEqual, toThrow"]
+| Package | Test Directory | Test Files |
+|---------|---------------|------------|
+| `@generative-ui/client` | `packages/client/tests/` | 8 test files |
+| `@generative-ui/example-agent-chat` | `packages/example-agent-chat/tests/` | 4 test files |
+| `@generative-ui/client` | `packages/client/src/index.test.ts` | 1 inline test |
 
-**Run Commands:**
-```bash
-[e.g., "npm test" or "npm run test"]              # Run all tests
-[e.g., "npm test -- --watch"]                     # Watch mode
-[e.g., "npm test -- path/to/file.test.ts"]       # Single file
-[e.g., "npm run test:coverage"]                   # Coverage report
-```
+### Backend Tests
 
-## Test File Organization
+| Package | Test Directory | Test Files |
+|---------|---------------|------------|
+| `generative-ui-server` | `packages/server/tests/` | 4 test files |
 
-**Location:**
-- [Pattern: e.g., "*.test.ts alongside source files"]
-- [Alternative: e.g., "__tests__/ directory" or "separate tests/ tree"]
+## Test Structure by Package
 
-**Naming:**
-- [Unit tests: e.g., "module-name.test.ts"]
-- [Integration: e.g., "feature-name.integration.test.ts"]
-- [E2E: e.g., "user-flow.e2e.test.ts"]
+### packages/client/tests/
 
-**Structure:**
-```
-[Show actual directory pattern, e.g.:
-src/
-  lib/
-    utils.ts
-    utils.test.ts
-  services/
-    user-service.ts
-    user-service.test.ts
-]
-```
+| File | Lines | Focus |
+|------|-------|-------|
+| `GenerativeUIProvider.test.tsx` | 50 | Context provider rendering, hook usage |
+| `WebSocketClient.test.ts` | 50 | Property: reconnection with exponential backoff, offline queuing |
+| `StateManager.test.ts` | 50 | Property: state sync and optimistic updates |
+| `ComponentRegistry.test.ts` | 50 | Client-side component caching, fetch mocking |
+| `DynamicComponent.test.tsx` | 50 | Dynamic rendering, error handling |
+| `ErrorBoundary.test.tsx` | 50 | Error catching, fallback rendering |
+| `ThemeManager.test.ts` | 47 | CSS custom property management |
+| `useComponentState.test.tsx` | 50 | Hook integration with provider |
 
-## Test Structure
+### packages/example-agent-chat/tests/
 
-**Suite Organization:**
+| File | Lines | Focus |
+|------|-------|-------|
+| `useAgentChat.test.ts` | 182 | Chat session state, message flow, form handling |
+| `properties.test.ts` | 200 | Property-based: message validity, form schema rules |
+| `DynamicForm.test.tsx` | 200 | Form rendering, validation, submission |
+| `Message.test.tsx` | ~50 | Message component rendering |
+
+### packages/server/tests/
+
+| File | Lines | Focus |
+|------|-------|-------|
+| `test_main.py` | 31 | Root endpoint, health endpoint |
+| `test_state_manager.py` | 282 | Property: state operations (Properties 8-12), CRUD with Redis mocks |
+| `test_component_registry.py` | 279 | Property: component operations (Properties 13-16), registration, validation |
+| `test_websocket_lifecycle.py` | 153 | Property: real-time channel establishment (Property 26), connect/disconnect |
+
+## Property-Based Testing Patterns
+
+### Frontend (fast-check)
+
+**Message validation property** (`packages/example-agent-chat/tests/properties.test.ts`):
 ```typescript
-[Show actual pattern used, e.g.:
-
-describe('ModuleName', () => {
-  describe('functionName', () => {
-    it('should handle success case', () => {
-      // arrange
-      // act
-      // assert
-    });
-
-    it('should handle error case', () => {
-      // test code
-    });
-  });
+it('Property 1: All messages must have valid IDs, roles, content, and timestamps', () => {
+  fc.assert(
+    fc.property(
+      fc.record({
+        id: fc.uuid(),
+        role: fc.constantFrom('user', 'agent', 'system'),
+        content: fc.string({ minLength: 0, maxLength: 1000 }),
+        timestamp: fc.date(),
+      }),
+      (message) => {
+        expect(message.id).toBeTruthy();
+        expect(['user', 'agent', 'system']).toContain(message.role);
+        // ...
+      }
+    )
+  );
 });
-]
 ```
 
-**Patterns:**
-- [Setup: e.g., "beforeEach for shared setup, avoid beforeAll"]
-- [Teardown: e.g., "afterEach to clean up, restore mocks"]
-- [Structure: e.g., "arrange/act/assert pattern required"]
+**Reconnection property** (`packages/client/tests/WebSocketClient.test.ts`):
+- Tests exponential backoff timing
+- Tests offline message queue behavior
+- Uses `fc.integer()` for random attempt counts
 
-## Mocking
+### Backend (hypothesis)
 
-**Framework:**
-- [Tool: e.g., "Jest built-in mocking", "Vitest vi", "Sinon"]
-- [Import mocking: e.g., "vi.mock() at top of file"]
-
-**Patterns:**
-```typescript
-[Show actual mocking pattern, e.g.:
-
-// Mock external dependency
-vi.mock('./external-service', () => ({
-  fetchData: vi.fn()
-}));
-
-// Mock in test
-const mockFetch = vi.mocked(fetchData);
-mockFetch.mockResolvedValue({ data: 'test' });
-]
+**State operations** (`packages/server/tests/test_state_manager.py`):
+```python
+@given(
+    session_id=st.text(min_size=1, max_size=50),
+    key=st.text(min_size=1, max_size=50),
+    value=st.one_of(st.text(), st.integers(), st.floats(), st.booleans())
+)
+@settings(max_examples=100)
+async def test_state_set_and_get(self, state_manager, session_id, key, value):
+    await state_manager.set(session_id, key, value)
+    result = await state_manager.get(session_id, key)
+    assert result == value
 ```
 
-**What to Mock:**
-- [e.g., "External APIs, file system, database"]
-- [e.g., "Time/dates (use vi.useFakeTimers)"]
-- [e.g., "Network calls (use mock fetch)"]
+**Component registration** (`packages/server/tests/test_component_registry.py`):
+- Tests component CRUD with random valid data
+- Tests version uniqueness constraints
+- Tests filter/query operations
 
-**What NOT to Mock:**
-- [e.g., "Pure functions, utilities"]
-- [e.g., "Internal business logic"]
+## Mocking Strategies
 
-## Fixtures and Factories
+### Frontend
 
-**Test Data:**
+- **fetch mocking**: `vi.fn()` with `vi.mock()` for global fetch
+- **WebSocket mocking**: Mock `global.WebSocket` constructor
+- **React hooks**: `renderHook()` from @testing-library/react
+- **Component rendering**: `render()` with screen queries
+
+### Backend
+
+- **Redis mocking**: `AsyncMock` for `redis.Redis` methods
+- **FastAPI TestClient**: `TestClient(app)` for HTTP endpoint tests
+- **Module reset**: Fixtures to reset manager state between tests
+
+**Example** (`packages/server/tests/test_state_manager.py`):
+```python
+@pytest.fixture
+async def state_manager():
+    manager = StateManager(redis_url="redis://localhost:6379")
+    # Mock Redis connection
+    with patch("redis.asyncio.Redis.from_url", new_callable=AsyncMock):
+        await manager.connect()
+    yield manager
+```
+
+## Coverage Configuration
+
+### Frontend (Vitest)
+
 ```typescript
-[Show pattern for creating test data, e.g.:
-
-// Factory pattern
-function createTestUser(overrides?: Partial<User>): User {
-  return {
-    id: 'test-id',
-    name: 'Test User',
-    email: 'test@example.com',
-    ...overrides
-  };
+coverage: {
+    provider: 'v8',
+    reporter: ['text', 'html', 'json'],
+    exclude: [
+        'node_modules/',
+        'tests/',
+        '**/*.test.{ts,tsx}',
+        '**/*.config.{ts,js}',
+        'dist/',
+    ],
 }
-
-// Fixture file
-// tests/fixtures/users.ts
-export const mockUsers = [/* ... */];
-]
 ```
 
-**Location:**
-- [e.g., "tests/fixtures/ for shared fixtures"]
-- [e.g., "factory functions in test file or tests/factories/"]
+### Backend (pytest-cov)
 
-## Coverage
+```toml
+addopts = "-v --cov=src --cov-report=term-missing --cov-report=html"
+```
 
-**Requirements:**
-- [Target: e.g., "80% line coverage", "no specific target"]
-- [Enforcement: e.g., "CI blocks <80%", "coverage for awareness only"]
+## Test Commands
 
-**Configuration:**
-- [Tool: e.g., "built-in coverage via --coverage flag"]
-- [Exclusions: e.g., "exclude *.test.ts, config files"]
-
-**View Coverage:**
 ```bash
-[e.g., "npm run test:coverage"]
-[e.g., "open coverage/index.html"]
+# Run all tests (root)
+npm test
+
+# Client tests
+cd packages/client && npm run test          # Vitest watch mode
+cd packages/client && npm run test:coverage  # With coverage report
+
+# Server tests
+cd packages/server && pytest                # All tests
+cd packages/server && pytest -v             # Verbose
+cd packages/server && pytest --cov=src      # With coverage
+cd packages/server && pytest tests/test_main.py  # Single file
+
+# Example agent chat tests
+cd packages/example-agent-chat && npm run test
 ```
 
-## Test Types
-
-**Unit Tests:**
-- [Scope: e.g., "test single function/class in isolation"]
-- [Mocking: e.g., "mock all external dependencies"]
-- [Speed: e.g., "must run in <1s per test"]
-
-**Integration Tests:**
-- [Scope: e.g., "test multiple modules together"]
-- [Mocking: e.g., "mock external services, use real internal modules"]
-- [Setup: e.g., "use test database, seed data"]
-
-**E2E Tests:**
-- [Framework: e.g., "Playwright for E2E"]
-- [Scope: e.g., "test full user flows"]
-- [Location: e.g., "e2e/ directory separate from unit tests"]
-
-## Common Patterns
-
-**Async Testing:**
-```typescript
-[Show pattern, e.g.:
-
-it('should handle async operation', async () => {
-  const result = await asyncFunction();
-  expect(result).toBe('expected');
-});
-]
-```
-
-**Error Testing:**
-```typescript
-[Show pattern, e.g.:
-
-it('should throw on invalid input', () => {
-  expect(() => functionCall()).toThrow('error message');
-});
-
-// Async error
-it('should reject on failure', async () => {
-  await expect(asyncCall()).rejects.toThrow('error message');
-});
-]
-```
-
-**Snapshot Testing:**
-- [Usage: e.g., "for React components only" or "not used"]
-- [Location: e.g., "__snapshots__/ directory"]
-
----
-
-*Testing analysis: [date]*
-*Update when test patterns change*
-```
-
-<good_examples>
-```markdown
-# Testing Patterns
-
-**Analysis Date:** 2025-01-20
-
-## Test Framework
-
-**Runner:**
-- Vitest 1.0.4
-- Config: vitest.config.ts in project root
-
-**Assertion Library:**
-- Vitest built-in expect
-- Matchers: toBe, toEqual, toThrow, toMatchObject
-
-**Run Commands:**
-```bash
-npm test                              # Run all tests
-npm test -- --watch                   # Watch mode
-npm test -- path/to/file.test.ts     # Single file
-npm run test:coverage                 # Coverage report
-```
-
-## Test File Organization
-
-**Location:**
-- *.test.ts alongside source files
-- No separate tests/ directory
-
-**Naming:**
-- unit-name.test.ts for all tests
-- No distinction between unit/integration in filename
-
-**Structure:**
-```
-src/
-  lib/
-    parser.ts
-    parser.test.ts
-  services/
-    install-service.ts
-    install-service.test.ts
-  bin/
-    install.ts
-    (no test - integration tested via CLI)
-```
-
-## Test Structure
-
-**Suite Organization:**
-```typescript
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-
-describe('ModuleName', () => {
-  describe('functionName', () => {
-    beforeEach(() => {
-      // reset state
-    });
-
-    it('should handle valid input', () => {
-      // arrange
-      const input = createTestInput();
-
-      // act
-      const result = functionName(input);
-
-      // assert
-      expect(result).toEqual(expectedOutput);
-    });
-
-    it('should throw on invalid input', () => {
-      expect(() => functionName(null)).toThrow('Invalid input');
-    });
-  });
-});
-```
-
-**Patterns:**
-- Use beforeEach for per-test setup, avoid beforeAll
-- Use afterEach to restore mocks: vi.restoreAllMocks()
-- Explicit arrange/act/assert comments in complex tests
-- One assertion focus per test (but multiple expects OK)
-
-## Mocking
-
-**Framework:**
-- Vitest built-in mocking (vi)
-- Module mocking via vi.mock() at top of test file
-
-**Patterns:**
-```typescript
-import { vi } from 'vitest';
-import { externalFunction } from './external';
-
-// Mock module
-vi.mock('./external', () => ({
-  externalFunction: vi.fn()
-}));
-
-describe('test suite', () => {
-  it('mocks function', () => {
-    const mockFn = vi.mocked(externalFunction);
-    mockFn.mockReturnValue('mocked result');
-
-    // test code using mocked function
-
-    expect(mockFn).toHaveBeenCalledWith('expected arg');
-  });
-});
-```
-
-**What to Mock:**
-- File system operations (fs-extra)
-- Child process execution (child_process.exec)
-- External API calls
-- Environment variables (process.env)
-
-**What NOT to Mock:**
-- Internal pure functions
-- Simple utilities (string manipulation, array helpers)
-- TypeScript types
-
-## Fixtures and Factories
-
-**Test Data:**
-```typescript
-// Factory functions in test file
-function createTestConfig(overrides?: Partial<Config>): Config {
-  return {
-    targetDir: '/tmp/test',
-    global: false,
-    ...overrides
-  };
-}
-
-// Shared fixtures in tests/fixtures/
-// tests/fixtures/sample-command.md
-export const sampleCommand = `---
-description: Test command
----
-Content here`;
-```
-
-**Location:**
-- Factory functions: define in test file near usage
-- Shared fixtures: tests/fixtures/ (for multi-file test data)
-- Mock data: inline in test when simple, factory when complex
-
-## Coverage
-
-**Requirements:**
-- No enforced coverage target
-- Coverage tracked for awareness
-- Focus on critical paths (parsers, service logic)
-
-**Configuration:**
-- Vitest coverage via c8 (built-in)
-- Excludes: *.test.ts, bin/install.ts, config files
-
-**View Coverage:**
-```bash
-npm run test:coverage
-open coverage/index.html
-```
-
-## Test Types
-
-**Unit Tests:**
-- Test single function in isolation
-- Mock all external dependencies (fs, child_process)
-- Fast: each test <100ms
-- Examples: parser.test.ts, validator.test.ts
-
-**Integration Tests:**
-- Test multiple modules together
-- Mock only external boundaries (file system, process)
-- Examples: install-service.test.ts (tests service + parser)
-
-**E2E Tests:**
-- Not currently used
-- CLI integration tested manually
-
-## Common Patterns
-
-**Async Testing:**
-```typescript
-it('should handle async operation', async () => {
-  const result = await asyncFunction();
-  expect(result).toBe('expected');
-});
-```
-
-**Error Testing:**
-```typescript
-it('should throw on invalid input', () => {
-  expect(() => parse(null)).toThrow('Cannot parse null');
-});
-
-// Async error
-it('should reject on file not found', async () => {
-  await expect(readConfig('invalid.txt')).rejects.toThrow('ENOENT');
-});
-```
-
-**File System Mocking:**
-```typescript
-import { vi } from 'vitest';
-import * as fs from 'fs-extra';
-
-vi.mock('fs-extra');
-
-it('mocks file system', () => {
-  vi.mocked(fs.readFile).mockResolvedValue('file content');
-  // test code
-});
-```
-
-**Snapshot Testing:**
-- Not used in this codebase
-- Prefer explicit assertions for clarity
-
----
-
-*Testing analysis: 2025-01-20*
-*Update when test patterns change*
-```
-</good_examples>
-
-<guidelines>
-**What belongs in TESTING.md:**
-- Test framework and runner configuration
-- Test file location and naming patterns
-- Test structure (describe/it, beforeEach patterns)
-- Mocking approach and examples
-- Fixture/factory patterns
-- Coverage requirements
-- How to run tests (commands)
-- Common testing patterns in actual code
-
-**What does NOT belong here:**
-- Specific test cases (defer to actual test files)
-- Technology choices (that's STACK.md)
-- CI/CD setup (that's deployment docs)
-
-**When filling this template:**
-- Check package.json scripts for test commands
-- Find test config file (jest.config.js, vitest.config.ts)
-- Read 3-5 existing test files to identify patterns
-- Look for test utilities in tests/ or test-utils/
-- Check for coverage configuration
-- Document actual patterns used, not ideal patterns
-
-**Useful for phase planning when:**
-- Adding new features (write matching tests)
-- Refactoring (maintain test patterns)
-- Fixing bugs (add regression tests)
-- Understanding verification approach
-- Setting up test infrastructure
-
-**Analysis approach:**
-- Check package.json for test framework and scripts
-- Read test config file for coverage, setup
-- Examine test file organization (collocated vs separate)
-- Review 5 test files for patterns (mocking, structure, assertions)
-- Look for test utilities, fixtures, factories
-- Note any test types (unit, integration, e2e)
-- Document commands for running tests
-</guidelines>
+## Test Gaps
+
+1. **No root-level `.github/workflows/ci.yml`** — no CI automation
+2. **Client tests are thin** — most client test files are only ~50 lines (stubbed)
+3. **No integration tests** — no end-to-end tests connecting client to server
+4. **Monitoring not tested** — `monitoring/logger.py` and `monitoring/metrics.py` have no tests
+5. **Adapters not tested** — `openai_adapter.py`, `langchain_adapter.py`, `crewai_adapter.py` lack test coverage
+6. **No test for `chat_routes.py`** — file is empty anyway
+7. **LLMService stub not tested** — echo behavior not verified
+8. **UIActionRegistry not tested** — core agent tool system has no tests
+9. **Property tests reference numbered properties** (Property 8-12, 13-16, 26, 27) but the master property list is only in spec docs, not linked from tests

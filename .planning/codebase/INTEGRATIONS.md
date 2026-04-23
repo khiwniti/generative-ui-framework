@@ -1,282 +1,164 @@
-# External Integrations Template
+# Integrations
 
-Template for `.planning/codebase/INTEGRATIONS.md` - captures external service dependencies.
+External services, APIs, databases, and third-party integrations.
 
-**Purpose:** Document what external systems this codebase communicates with. Focused on "what lives outside our code that we depend on."
+## Databases
 
----
+### Redis
 
-## File Template
+- **Connection URL**: `redis://localhost:6379` (hardcoded default in `packages/server/src/core/state_manager.py` and `packages/server/src/core/component_registry.py`)
+- **Usage**:
+  - `StateManager` — application state persistence with session-scoped keys (`genui:{session_id}:{key}`)
+  - `ComponentRegistry` — component definition storage (`genui:component:{id}`)
+  - Transaction log stored in Redis list for audit trail
+- **Fallback**: Both managers fall back to in-memory storage if Redis is unavailable
+- **Docker**: `docker-compose.yml` runs Redis 7 Alpine with append-only file and periodic RDB snapshots
+- **Namespace**: `genui` prefix for all Redis keys
 
-```markdown
-# External Integrations
+## AI Framework Adapters
 
-**Analysis Date:** [YYYY-MM-DD]
+The server implements a plugin-style adapter pattern for AI frameworks:
 
-## APIs & External Services
+### OpenAI Adapter (`packages/server/src/adapters/openai_adapter.py`)
 
-**Payment Processing:**
-- [Service] - [What it's used for: e.g., "subscription billing, one-time payments"]
-  - SDK/Client: [e.g., "stripe npm package v14.x"]
-  - Auth: [e.g., "API key in STRIPE_SECRET_KEY env var"]
-  - Endpoints used: [e.g., "checkout sessions, webhooks"]
+- **Status**: Implemented (233 lines)
+- **Protocol**: OpenAI-compatible API (works with OpenAI, Azure OpenAI, any compatible endpoint)
+- **Features**:
+  - Tool/function calling
+  - Streaming responses
+  - Conversation history management
+  - Automatic tool call execution loop
+- **Default model**: `gpt-4`
+- **Configuration**: model, temperature (0.7), max_tokens (4096)
+- **Registry**: Self-registers with `adapter_registry`
 
-**Email/SMS:**
-- [Service] - [What it's used for: e.g., "transactional emails"]
-  - SDK/Client: [e.g., "sendgrid/mail v8.x"]
-  - Auth: [e.g., "API key in SENDGRID_API_KEY env var"]
-  - Templates: [e.g., "managed in SendGrid dashboard"]
+### LangChain Adapter (`packages/server/src/adapters/langchain_adapter.py`)
 
-**External APIs:**
-- [Service] - [What it's used for]
-  - Integration method: [e.g., "REST API via fetch", "GraphQL client"]
-  - Auth: [e.g., "OAuth2 token in AUTH_TOKEN env var"]
-  - Rate limits: [if applicable]
+- **Status**: File exists, import guarded with try/except (optional dependency)
+- **Dependency**: `langchain >=0.1.0`, `langchain-core >=0.1.0`
 
-## Data Storage
+### CrewAI Adapter (`packages/server/src/adapters/crewai_adapter.py`)
 
-**Databases:**
-- [Type/Provider] - [e.g., "PostgreSQL on Supabase"]
-  - Connection: [e.g., "via DATABASE_URL env var"]
-  - Client: [e.g., "Prisma ORM v5.x"]
-  - Migrations: [e.g., "prisma migrate in migrations/"]
+- **Status**: File exists, import guarded with try/except (optional dependency)
+- **Dependency**: `crewai >=0.1.0`
 
-**File Storage:**
-- [Service] - [e.g., "AWS S3 for user uploads"]
-  - SDK/Client: [e.g., "@aws-sdk/client-s3"]
-  - Auth: [e.g., "IAM credentials in AWS_* env vars"]
-  - Buckets: [e.g., "prod-uploads, dev-uploads"]
+### AutoGen Adapter
 
-**Caching:**
-- [Service] - [e.g., "Redis for session storage"]
-  - Connection: [e.g., "REDIS_URL env var"]
-  - Client: [e.g., "ioredis v5.x"]
+- **Status**: Referenced in `adapters/__init__.py` but file not found in source tree
+- **Dependency**: `pyautogen >=0.2.0`
 
-## Authentication & Identity
+### Adapter Registry (`packages/server/src/adapters/base.py`)
 
-**Auth Provider:**
-- [Service] - [e.g., "Supabase Auth", "Auth0", "custom JWT"]
-  - Implementation: [e.g., "Supabase client SDK"]
-  - Token storage: [e.g., "httpOnly cookies", "localStorage"]
-  - Session management: [e.g., "JWT refresh tokens"]
+- Abstract base class `AgentAdapter` defines the contract:
+  - `chat(messages)` — send conversation, get response
+  - `chat_stream(messages)` — streaming variant
+  - `execute_tool_calls(tool_calls, session_id)` — execute tools and return results
+  - `get_tool_definitions()` — return function schemas for the LLM
+- `AdapterRegistry` singleton for adapter discovery
 
-**OAuth Integrations:**
-- [Provider] - [e.g., "Google OAuth for sign-in"]
-  - Credentials: [e.g., "GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET"]
-  - Scopes: [e.g., "email, profile"]
+## LLM Service
 
-## Monitoring & Observability
+### LLMService (`packages/server/src/services/llm_service.py`)
 
-**Error Tracking:**
-- [Service] - [e.g., "Sentry"]
-  - DSN: [e.g., "SENTRY_DSN env var"]
-  - Release tracking: [e.g., "via SENTRY_RELEASE"]
+- **Status**: STUB — only 33 lines
+- **Behavior**: Echo stub — returns `[Stub response from {model}]: {prompt}`
+- **No real API integration** — no OpenAI, Anthropic, or other LLM provider calls implemented
+- **Expected interface**: `generate(prompt, **kwargs)` returns `{"model", "prompt", "completion"}`
 
-**Analytics:**
-- [Service] - [e.g., "Mixpanel for product analytics"]
-  - Token: [e.g., "MIXPANEL_TOKEN env var"]
-  - Events tracked: [e.g., "user actions, page views"]
+## WebSocket Communication
 
-**Logs:**
-- [Service] - [e.g., "CloudWatch", "Datadog", "none (stdout only)"]
-  - Integration: [e.g., "AWS Lambda built-in"]
+- **Endpoint**: `/ws` (with optional `?session_id` query param)
+- **Protocol**: Custom message protocol using `MessageType` enum
+- **Message Types**:
+  - Connection: `connect`, `disconnect`, `ping`, `pong`
+  - State: `state_get`, `state_set`, `state_delete`, `state_update`
+  - Components: `component_create`, `component_update`, `component_delete`, `component_get`
+  - Navigation: `navigate`
+  - Agent: `agent_action`, `agent_response`
+  - Errors: `error`
+- **Heartbeat**: 30s interval, 60s timeout
+- **Reconnection**: Client-side exponential backoff (base 1s, max 32s, factor 2)
+- **Offline Queue**: Client queues messages when disconnected, flushes on reconnect
 
-## CI/CD & Deployment
+## REST API
 
-**Hosting:**
-- [Platform] - [e.g., "Vercel", "AWS Lambda", "Docker on ECS"]
-  - Deployment: [e.g., "automatic on main branch push"]
-  - Environment vars: [e.g., "configured in Vercel dashboard"]
+### State Routes (`packages/server/src/api/state_routes.py`)
 
-**CI Pipeline:**
-- [Service] - [e.g., "GitHub Actions"]
-  - Workflows: [e.g., "test.yml, deploy.yml"]
-  - Secrets: [e.g., "stored in GitHub repo secrets"]
+- **Prefix**: `/api/state`
+- **Endpoints**:
+  - `POST /api/state/get` — get state value by key
+  - `POST /api/state/set` — set state value
+  - `POST /api/state/delete` — delete state key
+  - `GET /api/state/keys?session_id=` — list all keys for session
 
-## Environment Configuration
+### Component Routes (`packages/server/src/api/component_routes.py`)
 
-**Development:**
-- Required env vars: [List critical vars]
-- Secrets location: [e.g., ".env.local (gitignored)", "1Password vault"]
-- Mock/stub services: [e.g., "Stripe test mode", "local PostgreSQL"]
+- **Prefix**: `/api/components`
+- **Endpoints**:
+  - `GET /api/components` — list all components (with optional filters)
+  - `GET /api/components/{component_id}` — get specific component
+  - `POST /api/components` — register new component
+  - `PUT /api/components/{component_id}` — update component
+  - `DELETE /api/components/{component_id}` — delete component
+  - `POST /api/components/validate` — validate component definition
 
-**Staging:**
-- Environment-specific differences: [e.g., "uses staging Stripe account"]
-- Data: [e.g., "separate staging database"]
+### Chat Routes (`packages/server/src/api/chat_routes.py`)
 
-**Production:**
-- Secrets management: [e.g., "Vercel environment variables"]
-- Failover/redundancy: [e.g., "multi-region DB replication"]
-
-## Webhooks & Callbacks
+- **Status**: EMPTY FILE — no implementation
+- **Expected**: Would route chat messages to agent adapter
 
-**Incoming:**
-- [Service] - [Endpoint: e.g., "/api/webhooks/stripe"]
-  - Verification: [e.g., "signature validation via stripe.webhooks.constructEvent"]
-  - Events: [e.g., "payment_intent.succeeded, customer.subscription.updated"]
+### Health Endpoints
 
-**Outgoing:**
-- [Service] - [What triggers it]
-  - Endpoint: [e.g., "external CRM webhook on user signup"]
-  - Retry logic: [if applicable]
-
----
+- `GET /` — basic health check (name, version, status)
+- `GET /health` — detailed health (API, WebSocket, Redis status, active connections)
 
-*Integration audit: [date]*
-*Update when adding/removing external services*
-```
+## External Packages (Dependencies)
 
-<good_examples>
-```markdown
-# External Integrations
+### Frontend
+- `@ag-ui/client` / `@ag-ui/proto` — AG-UI protocol packages (stub implementations in `packages/ag-ui-*`)
+- `zod` — runtime schema validation
+- `fast-check` — property-based testing
+- `@testing-library/react` — component testing
 
-**Analysis Date:** 2025-01-20
+### Backend
+- `redis.asyncio` — async Redis client
+- `jsonschema` — JSON Schema validation for component props
+- `pydantic` — data validation and serialization
+- `hypothesis` — property-based testing on backend
 
-## APIs & External Services
+## Monitoring
 
-**Payment Processing:**
-- Stripe - Subscription billing and one-time course payments
-  - SDK/Client: stripe npm package v14.8
-  - Auth: API key in STRIPE_SECRET_KEY env var
-  - Endpoints used: checkout sessions, customer portal, webhooks
+### Structured Logging (`packages/server/src/monitoring/logger.py`)
 
-**Email/SMS:**
-- SendGrid - Transactional emails (receipts, password resets)
-  - SDK/Client: @sendgrid/mail v8.1
-  - Auth: API key in SENDGRID_API_KEY env var
-  - Templates: Managed in SendGrid dashboard
+- JSON formatter for production log aggregation
+- Log file output to `logs/app.log`
+- Rotating file handler (configurable max size and backup count)
+- Custom `StructuredLogger` wrapper with context metadata
 
-**External APIs:**
-- OpenAI API - Course content generation
-  - Integration method: REST API via openai npm package v4.x
-  - Auth: Bearer token in OPENAI_API_KEY env var
-  - Rate limits: 3500 requests/min (tier 3)
-
-## Data Storage
-
-**Databases:**
-- PostgreSQL on Supabase - Primary data store
-  - Connection: via DATABASE_URL env var
-  - Client: Prisma ORM v5.8
-  - Migrations: prisma migrate in prisma/migrations/
-
-**File Storage:**
-- Supabase Storage - User uploads (profile images, course materials)
-  - SDK/Client: @supabase/supabase-js v2.x
-  - Auth: Service role key in SUPABASE_SERVICE_ROLE_KEY
-  - Buckets: avatars (public), course-materials (private)
-
-**Caching:**
-- None currently (all database queries, no Redis)
-
-## Authentication & Identity
-
-**Auth Provider:**
-- Supabase Auth - Email/password + OAuth
-  - Implementation: Supabase client SDK with server-side session management
-  - Token storage: httpOnly cookies via @supabase/ssr
-  - Session management: JWT refresh tokens handled by Supabase
-
-**OAuth Integrations:**
-- Google OAuth - Social sign-in
-  - Credentials: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET (Supabase dashboard)
-  - Scopes: email, profile
-
-## Monitoring & Observability
-
-**Error Tracking:**
-- Sentry - Server and client errors
-  - DSN: SENTRY_DSN env var
-  - Release tracking: via SENTRY_RELEASE
-
-**Analytics:**
-- None (planned: Mixpanel)
-
-**Logs:**
-- Vercel logs - stdout/stderr only
-  - Retention: 7 days on Pro plan
-
-## CI/CD & Deployment
-
-**Hosting:**
-- Vercel - Next.js app hosting
-  - Deployment: Automatic on main branch push
-  - Environment vars: Configured in Vercel dashboard (synced to .env.example)
-
-**CI Pipeline:**
-- GitHub Actions - Tests and type checking
-  - Workflows: .github/workflows/ci.yml
-  - Secrets: None needed (public repo tests only)
-
-## Environment Configuration
-
-**Development:**
-- Required env vars: DATABASE_URL, NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY
-- Secrets location: .env.local (gitignored), team shared via 1Password vault
-- Mock/stub services: Stripe test mode, Supabase local dev project
-
-**Staging:**
-- Uses separate Supabase staging project
-- Stripe test mode
-- Same Vercel account, different environment
-
-**Production:**
-- Secrets management: Vercel environment variables
-- Database: Supabase production project with daily backups
-
-## Webhooks & Callbacks
-
-**Incoming:**
-- Stripe - /api/webhooks/stripe
-  - Verification: Signature validation via stripe.webhooks.constructEvent
-  - Events: payment_intent.succeeded, customer.subscription.updated, customer.subscription.deleted
-
-**Outgoing:**
-- None
-
----
-
-*Integration audit: 2025-01-20*
-*Update when adding/removing external services*
-```
-</good_examples>
-
-<guidelines>
-**What belongs in INTEGRATIONS.md:**
-- External services the code communicates with
-- Authentication patterns (where secrets live, not the secrets themselves)
-- SDKs and client libraries used
-- Environment variable names (not values)
-- Webhook endpoints and verification methods
-- Database connection patterns
-- File storage locations
-- Monitoring and logging services
-- CI/CD and deployment platforms
-- Environment configuration for dev/staging/prod
-
-**What does NOT belong here:**
-- Actual API keys or secrets (NEVER write these)
-- Internal architecture (that's ARCHITECTURE.md)
-- Code patterns (that's PATTERNS.md)
-- Technology choices (that's STACK.md)
-- Performance issues (that's CONCERNS.md)
-
-**When filling this template:**
-- Check .env.example or .env.template for required env vars
-- Look for SDK imports (stripe, @sendgrid/mail, etc.)
-- Check for webhook handlers in routes/endpoints
-- Note where secrets are managed (not the secrets)
-- Document environment-specific differences (dev/staging/prod)
-- Include auth patterns for each service
-
-**Useful for phase planning when:**
-- Adding new external service integrations
-- Debugging authentication issues
-- Understanding data flow outside the application
-- Setting up new environments
-- Auditing third-party dependencies
-- Planning for service outages or migrations
-
-**Security note:**
-Document WHERE secrets live (env vars, Vercel dashboard, 1Password), never WHAT the secrets are.
-</guidelines>
+### Metrics (`packages/server/src/monitoring/metrics.py`)
+
+- In-memory metrics collection (no external push gateway)
+- Tracks: WebSocket connections, message rates, state operations, component operations
+- Statistical summaries (count, mean, min, max, stddev, percentiles)
+- Sliding window analysis (1h, 24h windows)
+- **Not integrated into main.py** — monitoring modules exist but are not wired into the application
+
+## CORS
+
+- Configured via `settings.cors_origins_list` in main.py
+- Allows credentials, all methods, all headers
+- **NOTE**: `packages/server/src/config.py` is EMPTY — settings object not implemented
+
+## Default Components
+
+Registered on startup via `get_default_components()` (`packages/server/src/components/defaults.py`):
+- Button, Input, Card, Text, Container, Form, Select, Checkbox
+- Each has JSON Schema for props validation and examples
+
+## Component Validator
+
+`packages/server/src/components/validator.py`:
+- XSS pattern detection (script tags, javascript:, event handlers, data URIs)
+- Accessibility checks (required ARIA attributes, semantic HTML)
+- Schema completeness validation
+- Returns `ValidationResult` with errors/warnings/severity

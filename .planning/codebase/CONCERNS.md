@@ -1,311 +1,172 @@
-# Codebase Concerns Template
+# Concerns
 
-Template for `.planning/codebase/CONCERNS.md` - captures known issues and areas requiring care.
+Technical debt, known issues, security concerns, performance risks, and fragile areas.
 
-**Purpose:** Surface actionable warnings about the codebase. Focused on "what to watch out for when making changes."
+## Critical Issues
 
----
+### Empty/Stub Core Services
 
-## File Template
+Several core server files are empty or contain only stubs:
 
-```markdown
-# Codebase Concerns
+- **`packages/server/src/config.py`** — EMPTY. `main.py` imports `settings` from here and references `settings.redis_url`, `settings.cors_origins_list`, `settings.llm_base_url`, `settings.llm_api_key`, `settings.llm_model`, `settings.llm_temperature`, `settings.llm_timeout`, `settings.session_ttl`, `settings.log_level`. **Server will crash on startup** because this module is empty.
 
-**Analysis Date:** [YYYY-MM-DD]
+- **`packages/server/src/core/agent_session_manager.py`** — EMPTY. `main.py` instantiates `AgentSessionManager(state_manager, ttl=settings.session_ttl)`. **Import will succeed (empty file) but class doesn't exist — crash on startup.**
 
-## Tech Debt
+- **`packages/server/src/services/llm_service.py`** — STUB. Returns echo responses. No real LLM API integration. Agent chat cannot work.
 
-**[Area/Component]:**
-- Issue: [What's the shortcut/workaround]
-- Why: [Why it was done this way]
-- Impact: [What breaks or degrades because of it]
-- Fix approach: [How to properly address it]
+- **`packages/server/src/services/ui_action_registry.py`** — STUB. Minimal 32-line registry. Does not match the full implementation in `packages/server/src/core/ui_action_registry.py` (436 lines). **Two conflicting implementations exist** — which one is used?
 
-**[Area/Component]:**
-- Issue: [What's the shortcut/workaround]
-- Why: [Why it was done this way]
-- Impact: [What breaks or degrades because of it]
-- Fix approach: [How to properly address it]
+- **`packages/server/src/api/chat_routes.py`** — EMPTY. No chat API endpoint. Agent cannot receive messages via REST.
 
-## Known Bugs
+- **`packages/server/src/models/state.py`** — EMPTY.
+- **`packages/server/src/models/session.py`** — EMPTY.
 
-**[Bug description]:**
-- Symptoms: [What happens]
-- Trigger: [How to reproduce]
-- Workaround: [Temporary mitigation if any]
-- Root cause: [If known]
-- Blocked by: [If waiting on something]
+### Duplicate/Conflicting Implementations
 
-**[Bug description]:**
-- Symptoms: [What happens]
-- Trigger: [How to reproduce]
-- Workaround: [Temporary mitigation if any]
-- Root cause: [If known]
-- Blocked by: [If waiting on something]
+1. **UIActionRegistry exists in TWO places**:
+   - `packages/server/src/core/ui_action_registry.py` — Full implementation (436 lines) with default actions, validation, OpenAI tool definitions
+   - `packages/server/src/services/ui_action_registry.py` — Minimal stub (32 lines)
+   - `main.py` imports from `core.ui_action_registry` but `adapters/base.py` imports from `services.ui_action_registry`
 
-## Security Considerations
+2. **Duplicate spec directories**:
+   - `specs/001-generative-ui-framework/` — Current Speckit spec
+   - `specs/generative-ui-framework/` — Older duplicate with different files
 
-**[Area requiring security care]:**
-- Risk: [What could go wrong]
-- Current mitigation: [What's in place now]
-- Recommendations: [What should be added]
+3. **Legacy frontend/backend directories**:
+   - `frontend/` — Superseded by `packages/client/`, contains only type stubs
+   - `backend/` — Superseded by `packages/server/`, contains 411 lines of dead code
 
-**[Area requiring security care]:**
-- Risk: [What could go wrong]
-- Current mitigation: [What's in place now]
-- Recommendations: [What should be added]
+### AG-UI Protocol Stub Dependencies
 
-## Performance Bottlenecks
+`packages/client/package.json` depends on `@ag-ui/client ^0.1.0` and `@ag-ui/proto ^0.1.0`, which are local workspace packages containing only stubs:
+- `packages/ag-ui-client/index.js` — `export const placeholder = true`
+- `packages/ag-ui-proto/index.js` — `export const proto = {}`
 
-**[Slow operation/endpoint]:**
-- Problem: [What's slow]
-- Measurement: [Actual numbers: "500ms p95", "2s load time"]
-- Cause: [Why it's slow]
-- Improvement path: [How to speed it up]
+These are **placeholder packages** — real AG-UI protocol implementation is in `packages/client/src/protocol/`. The workspace stub packages may cause confusion or import errors.
 
-**[Slow operation/endpoint]:**
-- Problem: [What's slow]
-- Measurement: [Actual numbers]
-- Cause: [Why it's slow]
-- Improvement path: [How to speed it up]
+## Security Concerns
 
-## Fragile Areas
+### XSS Vulnerability Risk
 
-**[Component/Module]:**
-- Why fragile: [What makes it break easily]
-- Common failures: [What typically goes wrong]
-- Safe modification: [How to change it without breaking]
-- Test coverage: [Is it tested? Gaps?]
+- `packages/server/src/components/validator.py` has XSS pattern detection, but it uses regex matching which can be bypassed
+- Patterns: `<script>`, `javascript:`, `on*=` event handlers, `data:` URIs
+- **No HTML sanitization library** (e.g., bleach, DOMPurify) for server-side rendering
+- Client-side `packages/frontend/src/utils/sanitization.ts` exists but is in the legacy `frontend/` directory, not `packages/client/`
 
-**[Component/Module]:**
-- Why fragile: [What makes it break easily]
-- Common failures: [What typically goes wrong]
-- Safe modification: [How to change it without breaking]
-- Test coverage: [Is it tested? Gaps?]
+### CORS Configuration
 
-## Scaling Limits
+- `main.py` uses `settings.cors_origins_list` which is not implemented (`config.py` is empty)
+- **Server cannot start** without this settings object
+- When implemented, ensure CORS origins are not `["*"]` in production
 
-**[Resource/System]:**
-- Current capacity: [Numbers: "100 req/sec", "10k users"]
-- Limit: [Where it breaks]
-- Symptoms at limit: [What happens]
-- Scaling path: [How to increase capacity]
+### No Authentication/Authorization
 
-## Dependencies at Risk
+- No auth middleware on any API endpoints
+- WebSocket endpoint `/ws` accepts any connection
+- No rate limiting on API routes
+- State is session-scoped but session IDs are client-provided (no auth)
 
-**[Package/Service]:**
-- Risk: [e.g., "deprecated", "unmaintained", "breaking changes coming"]
-- Impact: [What breaks if it fails]
-- Migration plan: [Alternative or upgrade path]
+### Secret Management
 
-## Missing Critical Features
+- `config.py` is expected to handle `llm_api_key` but is empty
+- No `.env.example` file showing required environment variables
+- API keys would need to be in environment variables or `.env` file
 
-**[Feature gap]:**
-- Problem: [What's missing]
-- Current workaround: [How users cope]
-- Blocks: [What can't be done without it]
-- Implementation complexity: [Rough effort estimate]
+## Performance Concerns
 
-## Test Coverage Gaps
+### No Database Connection Pooling
 
-**[Untested area]:**
-- What's not tested: [Specific functionality]
-- Risk: [What could break unnoticed]
-- Priority: [High/Medium/Low]
-- Difficulty to test: [Why it's not tested yet]
+- Redis connections created individually per manager (`redis.from_url()`)
+- No connection pool configuration
+- Under load, each manager creates its own connection
 
----
+### In-Memory Caches Have No Eviction
 
-*Concerns audit: [date]*
-*Update as issues are fixed or new ones discovered*
-```
+- `ComponentRegistry.components_cache` — unbounded dict
+- `StateManager` in-memory fallback — unbounded dict
+- `WebSocketManager.active_connections` — unbounded dict
+- No TTL or size limits on any cache
 
-<good_examples>
-```markdown
-# Codebase Concerns
+### Heartbeat Without Cleanup
 
-**Analysis Date:** 2025-01-20
+- `WebSocketManager` has heartbeat but no connection limit
+- Malicious client could open unlimited connections
+- No rate limiting on message frequency
 
-## Tech Debt
+### No Pagination
 
-**Database queries in React components:**
-- Issue: Direct Supabase queries in 15+ page components instead of server actions
-- Files: `app/dashboard/page.tsx`, `app/profile/page.tsx`, `app/courses/[id]/page.tsx`, `app/settings/page.tsx` (and 11 more in `app/`)
-- Why: Rapid prototyping during MVP phase
-- Impact: Can't implement RLS properly, exposes DB structure to client
-- Fix approach: Move all queries to server actions in `app/actions/`, add proper RLS policies
+- `ComponentRegistry.list()` returns all components
+- `StateManager.get_all_keys()` returns all keys
+- No pagination for large datasets
 
-**Manual webhook signature validation:**
-- Issue: Copy-pasted Stripe webhook verification code in 3 different endpoints
-- Files: `app/api/webhooks/stripe/route.ts`, `app/api/webhooks/checkout/route.ts`, `app/api/webhooks/subscription/route.ts`
-- Why: Each webhook added ad-hoc without abstraction
-- Impact: Easy to miss verification in new webhooks (security risk)
-- Fix approach: Create shared `lib/stripe/validate-webhook.ts` middleware
+## Code Quality Issues
 
-## Known Bugs
+### Tight Coupling
 
-**Race condition in subscription updates:**
-- Symptoms: User shows as "free" tier for 5-10 seconds after successful payment
-- Trigger: Fast navigation after Stripe checkout redirect, before webhook processes
-- Files: `app/checkout/success/page.tsx` (redirect handler), `app/api/webhooks/stripe/route.ts` (webhook)
-- Workaround: Stripe webhook eventually updates status (self-heals)
-- Root cause: Webhook processing slower than user navigation, no optimistic UI update
-- Fix: Add polling in `app/checkout/success/page.tsx` after redirect
+- `main.py` creates all manager instances at module level
+- Route modules depend on global state via module-level variables
+- Testing requires mocking at module level, which is fragile
 
-**Inconsistent session state after logout:**
-- Symptoms: User redirected to /dashboard after logout instead of /login
-- Trigger: Logout via button in mobile nav (desktop works fine)
-- File: `components/MobileNav.tsx` (line ~45, logout handler)
-- Workaround: Manual URL navigation to /login works
-- Root cause: Mobile nav component not awaiting supabase.auth.signOut()
-- Fix: Add await to logout handler in `components/MobileNav.tsx`
+### Import Path Inconsistency
 
-## Security Considerations
+- `main.py` uses `from .adapters import OpenAIAdapter` (relative)
+- `packages/server/src/core/ui_action_registry.py` uses `from src.components.validator import ...` (absolute)
+- Mixed relative and absolute imports within the same package
 
-**Admin role check client-side only:**
-- Risk: Admin dashboard pages check isAdmin from Supabase client, no server verification
-- Files: `app/admin/page.tsx`, `app/admin/users/page.tsx`, `components/AdminGuard.tsx`
-- Current mitigation: None (relying on UI hiding)
-- Recommendations: Add middleware to admin routes in `middleware.ts`, verify role server-side
+### Duplicate Test Setup Files
 
-**Unvalidated file uploads:**
-- Risk: Users can upload any file type to avatar bucket (no size/type validation)
-- File: `components/AvatarUpload.tsx` (upload handler)
-- Current mitigation: Supabase bucket limits to 2MB (configured in dashboard)
-- Recommendations: Add file type validation (image/* only) in `lib/storage/validate.ts`
+- `packages/client/src/test/setup.ts` — Vitest setup
+- `packages/client/tests/setup.ts` — Duplicate setup file
+- Both are referenced in different configs
 
-## Performance Bottlenecks
+### Hardcoded Defaults
 
-**/api/courses endpoint:**
-- Problem: Fetching all courses with nested lessons and authors
-- File: `app/api/courses/route.ts`
-- Measurement: 1.2s p95 response time with 50+ courses
-- Cause: N+1 query pattern (separate query per course for lessons)
-- Improvement path: Use Prisma include to eager-load lessons in `lib/db/courses.ts`, add Redis caching
+- Redis URL hardcoded as `redis://localhost:6379` in multiple places
+- No environment variable override mechanism (since `config.py` is empty)
+- WebSocket heartbeat interval (30s) and timeout (60s) hardcoded in `main.py`
 
-**Dashboard initial load:**
-- Problem: Waterfall of 5 serial API calls on mount
-- File: `app/dashboard/page.tsx`
-- Measurement: 3.5s until interactive on slow 3G
-- Cause: Each component fetches own data independently
-- Improvement path: Convert to Server Component with single parallel fetch
+## Missing Features (Per Spec)
+
+The spec (`specs/001-generative-ui-framework/spec.md`) defines 5 core capabilities, many not implemented:
+
+1. **AI-Driven Component Generation** — LLMService is a stub, no natural language to UI
+2. **Real-Time State Synchronization** — Implemented but untested end-to-end
+3. **Multi-Agent Orchestration** — AgentSessionManager is empty
+4. **Customizable Design System** — ThemeManager exists but minimal
+5. **Property-Based Testing** — Tests exist but many are thin/stubbed
+
+## Architectural Debt
+
+### Dual Package Structure
+
+The monorepo has TWO parallel structures:
+- `packages/` — current npm workspaces structure
+- `frontend/` + `backend/` — legacy root-level structure
+
+This creates confusion about where to add new code.
+
+### No CI/CD Pipeline
+
+- No `.github/workflows/` directory
+- No automated testing on PR
+- No automated builds or deployments
+- Manual testing required for every change
+
+### Monitoring Not Wired In
+
+- `monitoring/logger.py` and `monitoring/metrics.py` exist but are never imported in `main.py`
+- No observability in production
+- No error tracking, no request logging, no performance metrics
+
+### Empty Makefile Reference
+
+Root `Makefile` references `requirements.txt` at `packages/server/requirements.txt` but `packages/server/pyproject.toml` uses standard Python packaging — `requirements.txt` may not exist.
 
 ## Fragile Areas
 
-**Authentication middleware chain:**
-- File: `middleware.ts`
-- Why fragile: 4 different middleware functions run in specific order (auth -> role -> subscription -> logging)
-- Common failures: Middleware order change breaks everything, hard to debug
-- Safe modification: Add tests before changing order, document dependencies in comments
-- Test coverage: No integration tests for middleware chain (only unit tests)
-
-**Stripe webhook event handling:**
-- File: `app/api/webhooks/stripe/route.ts`
-- Why fragile: Giant switch statement with 12 event types, shared transaction logic
-- Common failures: New event type added without handling, partial DB updates on error
-- Safe modification: Extract each event handler to `lib/stripe/handlers/*.ts`
-- Test coverage: Only 3 of 12 event types have tests
-
-## Scaling Limits
-
-**Supabase Free Tier:**
-- Current capacity: 500MB database, 1GB file storage, 2GB bandwidth/month
-- Limit: ~5000 users estimated before hitting limits
-- Symptoms at limit: 429 rate limit errors, DB writes fail
-- Scaling path: Upgrade to Pro ($25/mo) extends to 8GB DB, 100GB storage
-
-**Server-side render blocking:**
-- Current capacity: ~50 concurrent users before slowdown
-- Limit: Vercel Hobby plan (10s function timeout, 100GB-hrs/mo)
-- Symptoms at limit: 504 gateway timeouts on course pages
-- Scaling path: Upgrade to Vercel Pro ($20/mo), add edge caching
-
-## Dependencies at Risk
-
-**react-hot-toast:**
-- Risk: Unmaintained (last update 18 months ago), React 19 compatibility unknown
-- Impact: Toast notifications break, no graceful degradation
-- Migration plan: Switch to sonner (actively maintained, similar API)
-
-## Missing Critical Features
-
-**Payment failure handling:**
-- Problem: No retry mechanism or user notification when subscription payment fails
-- Current workaround: Users manually re-enter payment info (if they notice)
-- Blocks: Can't retain users with expired cards, no dunning process
-- Implementation complexity: Medium (Stripe webhooks + email flow + UI)
-
-**Course progress tracking:**
-- Problem: No persistent state for which lessons completed
-- Current workaround: Users manually track progress
-- Blocks: Can't show completion percentage, can't recommend next lesson
-- Implementation complexity: Low (add completed_lessons junction table)
-
-## Test Coverage Gaps
-
-**Payment flow end-to-end:**
-- What's not tested: Full Stripe checkout -> webhook -> subscription activation flow
-- Risk: Payment processing could break silently (has happened twice)
-- Priority: High
-- Difficulty to test: Need Stripe test fixtures and webhook simulation setup
-
-**Error boundary behavior:**
-- What's not tested: How app behaves when components throw errors
-- Risk: White screen of death for users, no error reporting
-- Priority: Medium
-- Difficulty to test: Need to intentionally trigger errors in test environment
-
----
-
-*Concerns audit: 2025-01-20*
-*Update as issues are fixed or new ones discovered*
-```
-</good_examples>
-
-<guidelines>
-**What belongs in CONCERNS.md:**
-- Tech debt with clear impact and fix approach
-- Known bugs with reproduction steps
-- Security gaps and mitigation recommendations
-- Performance bottlenecks with measurements
-- Fragile code that breaks easily
-- Scaling limits with numbers
-- Dependencies that need attention
-- Missing features that block workflows
-- Test coverage gaps
-
-**What does NOT belong here:**
-- Opinions without evidence ("code is messy")
-- Complaints without solutions ("auth sucks")
-- Future feature ideas (that's for product planning)
-- Normal TODOs (those live in code comments)
-- Architectural decisions that are working fine
-- Minor code style issues
-
-**When filling this template:**
-- **Always include file paths** - Concerns without locations are not actionable. Use backticks: `src/file.ts`
-- Be specific with measurements ("500ms p95" not "slow")
-- Include reproduction steps for bugs
-- Suggest fix approaches, not just problems
-- Focus on actionable items
-- Prioritize by risk/impact
-- Update as issues get resolved
-- Add new concerns as discovered
-
-**Tone guidelines:**
-- Professional, not emotional ("N+1 query pattern" not "terrible queries")
-- Solution-oriented ("Fix: add index" not "needs fixing")
-- Risk-focused ("Could expose user data" not "security is bad")
-- Factual ("3.5s load time" not "really slow")
-
-**Useful for phase planning when:**
-- Deciding what to work on next
-- Estimating risk of changes
-- Understanding where to be careful
-- Prioritizing improvements
-- Onboarding new the agent contexts
-- Planning refactoring work
-
-**How this gets populated:**
-Explore agents detect these during codebase mapping. Manual additions welcome for human-discovered issues. This is living documentation, not a complaint list.
-</guidelines>
+1. **`main.py` will crash on startup** due to empty `config.py` and `agent_session_manager.py`
+2. **Two UIActionRegistry implementations** — unclear which is authoritative
+3. **AG-UI stub packages** — may break if real AG-UI protocol changes
+4. **Test coverage gaps** — many properties referenced by number but not all tested
+5. **No migration path** from legacy `frontend/` and `backend/` directories
+6. **Property tests reference Properties 8-12, 13-16, 26, 27** but the numbering suggests 60+ properties — most are untested

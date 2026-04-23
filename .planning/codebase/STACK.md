@@ -1,186 +1,121 @@
-# Technology Stack Template
+# Stack
 
-Template for `.planning/codebase/STACK.md` - captures the technology foundation.
+Technology stack and dependencies for the Generative UI Framework.
 
-**Purpose:** Document what technologies run this codebase. Focused on "what executes when you run the code."
+## Overview
 
----
+The Generative UI Framework is an npm workspaces monorepo combining a TypeScript/React frontend SDK with a Python/FastAPI backend. It enables AI agents to dynamically generate, edit, and control UI components in real-time via WebSocket communication.
 
-## File Template
+## Monorepo Structure
 
-```markdown
-# Technology Stack
+- **Package Manager**: npm workspaces (`packages/*`)
+- **Node**: >=18.0.0, npm >=9.0.0
+- **Python**: >=3.11
 
-**Analysis Date:** [YYYY-MM-DD]
+## Root Package
 
-## Languages
+`package.json` — workspace orchestrator
+- Scripts: `dev`, `build`, `test`, `lint`, `format`, `typecheck`, `clean`
+- Workspace targets: `packages/*`
+- Dev dependency: `prettier ^3.1.0`
 
-**Primary:**
-- [Language] [Version] - [Where used: e.g., "all application code"]
+## Frontend Packages
 
-**Secondary:**
-- [Language] [Version] - [Where used: e.g., "build scripts, tooling"]
+### @generative-ui/client (`packages/client/`)
 
-## Runtime
+The core React SDK — published as an npm library.
 
-**Environment:**
-- [Runtime] [Version] - [e.g., "Node.js 20.x"]
-- [Additional requirements if any]
+- **Runtime**: React 18.x, React DOM 18.x
+- **Validation**: Zod ^3.22.4
+- **AG-UI Protocol**: `@ag-ui/client ^0.1.0`, `@ag-ui/proto ^0.1.0`
+- **Build**: Vite 5.x (library mode — outputs ESM + CJS)
+- **Testing**: Vitest 1.x, fast-check ^3.15.0 (property-based), @testing-library/react ^14.1.0, jsdom ^23.0.0
+- **Linting**: ESLint 8.x (@typescript-eslint ^6.0.0), Prettier ^3.1.0
+- **TypeScript**: ^5.3.0 (strict mode, ES2020 target, bundler module resolution)
+- **Coverage**: @vitest/coverage-v8 ^1.0.0
 
-**Package Manager:**
-- [Manager] [Version] - [e.g., "npm 10.x"]
-- Lockfile: [e.g., "package-lock.json present"]
+Key build config (`packages/client/vite.config.ts`):
+- Library build with `react`, `react-dom`, `zod` as externals
+- Outputs `index.js` (ESM) and `index.cjs` (CJS) with sourcemaps
+- TypeScript declaration generation via `tsconfig.build.json`
 
-## Frameworks
+### @generative-ui/example-agent-chat (`packages/example-agent-chat/`)
 
-**Core:**
-- [Framework] [Version] - [Purpose: e.g., "web server", "UI framework"]
+Example application demonstrating agent chat with form filling.
 
-**Testing:**
-- [Framework] [Version] - [e.g., "Jest for unit tests"]
-- [Framework] [Version] - [e.g., "Playwright for E2E"]
+- **Dependencies**: React 18.x, @generative-ui/client 0.1.0, Zod ^3.22.4
+- **Build**: Vite 5.x (library mode)
+- **Testing**: Vitest 1.x, fast-check ^3.15.0, @testing-library/react + user-event
+- **Dev Server**: port 3001 with proxy to backend (`/api` → `http://localhost:8000`, `/ws` → `ws://localhost:8000`)
 
-**Build/Dev:**
-- [Tool] [Version] - [e.g., "Vite for bundling"]
-- [Tool] [Version] - [e.g., "TypeScript compiler"]
+### @generative-ui/demo (`packages/demo/`)
 
-## Key Dependencies
+Simple demo application.
 
-[Only include dependencies critical to understanding the stack - limit to 5-10 most important]
+- **Dependencies**: React 18.x, @generative-ui/client (file:../client — local symlink)
+- **Build**: Vite 5.x
+- **Alias**: `@generative-ui/client` → `../client/src` (direct source reference)
 
-**Critical:**
-- [Package] [Version] - [Why it matters: e.g., "authentication", "database access"]
-- [Package] [Version] - [Why it matters]
+### @generative-ui/react (`frontend/`)
 
-**Infrastructure:**
-- [Package] [Version] - [e.g., "Express for HTTP routing"]
-- [Package] [Version] - [e.g., "PostgreSQL client"]
+Legacy/stale frontend package — duplicate of `packages/client/`. Contains type definitions and utility files but appears to be superseded by `packages/client/`.
 
-## Configuration
+- Same dependency set as `packages/client` but only has `src/types/` and `src/utils/` subdirectories
+- No component implementations — just type stubs and utilities
 
-**Environment:**
-- [How configured: e.g., ".env files", "environment variables"]
-- [Key configs: e.g., "DATABASE_URL, API_KEY required"]
+## Backend Packages
 
-**Build:**
-- [Build config files: e.g., "vite.config.ts, tsconfig.json"]
+### generative-ui-server (`packages/server/`)
 
-## Platform Requirements
+FastAPI backend providing component registry, state management, WebSocket server, and AI agent adapters.
 
-**Development:**
-- [OS requirements or "any platform"]
-- [Additional tooling: e.g., "Docker for local DB"]
+- **Framework**: FastAPI >=0.109.0
+- **ASGI Server**: uvicorn[standard] >=0.27.0
+- **Validation**: Pydantic >=2.5.0
+- **WebSocket**: websockets >=12.0
+- **Cache/Persistence**: redis >=5.0.0 (async via `redis.asyncio`)
+- **Schema Validation**: jsonschema (used in `component_registry.py`)
+- **Config**: python-dotenv >=1.0.0
 
-**Production:**
-- [Deployment target: e.g., "Vercel", "AWS Lambda", "Docker container"]
-- [Version requirements]
+**Optional Dependencies** (AI framework adapters):
+- `langchain >=0.1.0`, `langchain-core >=0.1.0`
+- `crewai >=0.1.0`
+- `pyautogen >=0.2.0`
 
----
+**Dev Tools**:
+- Testing: pytest >=7.4.0, pytest-asyncio >=0.23.0, pytest-cov >=4.1.0, hypothesis >=6.92.0 (property-based)
+- Linting: ruff >=0.1.0 (target py311, line-length 100), black >=23.12.0
+- Type checking: mypy >=1.8.0 (strict mode)
 
-*Stack analysis: [date]*
-*Update after major dependency changes*
-```
+**Code Quality Config**:
+- ruff: select `["E", "F", "I", "N", "W", "UP"]`, ignore E501, per-file ignore F401 in `__init__.py`
+- black: line-length 100, target py311
+- mypy: strict mode, ignore_missing_imports = true
+- pytest: asyncio_mode = "auto", coverage report in term-missing + html
 
-<good_examples>
-```markdown
-# Technology Stack
+### Legacy Backend (`backend/`)
 
-**Analysis Date:** 2025-01-20
+Stale Python package — superseded by `packages/server/`. Contains 411 lines across models and utils but no running code. Appears to be an earlier iteration of the backend.
 
-## Languages
+### Package Stubs
 
-**Primary:**
-- TypeScript 5.3 - All application code
+- `packages/ag-ui-client/` — Placeholder: `export const placeholder = true`
+- `packages/ag-ui-proto/` — Placeholder: `export const proto = {}`
 
-**Secondary:**
-- JavaScript - Build scripts, config files
+## Infrastructure
 
-## Runtime
+- **Redis**: docker-compose.yml provides Redis 7 Alpine with persistence (AOF + RDB snapshots)
+- **Makefile**: Root-level Makefile targets `install`, `dev`, `test`, `lint`, `format`, `typecheck`, `clean` for the server package
+- **Docker**: Only Redis via docker-compose; no Dockerfiles for app services
 
-**Environment:**
-- Node.js 20.x (LTS)
-- No browser runtime (CLI tool only)
+## Empty/Stub Files
 
-**Package Manager:**
-- npm 10.x
-- Lockfile: `package-lock.json` present
-
-## Frameworks
-
-**Core:**
-- None (vanilla Node.js CLI)
-
-**Testing:**
-- Vitest 1.0 - Unit tests
-- tsx - TypeScript execution without build step
-
-**Build/Dev:**
-- TypeScript 5.3 - Compilation to JavaScript
-- esbuild - Used by Vitest for fast transforms
-
-## Key Dependencies
-
-**Critical:**
-- commander 11.x - CLI argument parsing and command structure
-- chalk 5.x - Terminal output styling
-- fs-extra 11.x - Extended file system operations
-
-**Infrastructure:**
-- Node.js built-ins - fs, path, child_process for file operations
-
-## Configuration
-
-**Environment:**
-- No environment variables required
-- Configuration via CLI flags only
-
-**Build:**
-- `tsconfig.json` - TypeScript compiler options
-- `vitest.config.ts` - Test runner configuration
-
-## Platform Requirements
-
-**Development:**
-- macOS/Linux/Windows (any platform with Node.js)
-- No external dependencies
-
-**Production:**
-- Distributed as npm package
-- Installed globally via `npm install -g`
-- Runs on user's Node.js installation
-
----
-
-*Stack analysis: 2025-01-20*
-*Update after major dependency changes*
-```
-</good_examples>
-
-<guidelines>
-**What belongs in STACK.md:**
-- Languages and versions
-- Runtime requirements (Node, Bun, Deno, browser)
-- Package manager and lockfile
-- Framework choices
-- Critical dependencies (limit to 5-10 most important)
-- Build tooling
-- Platform/deployment requirements
-
-**What does NOT belong here:**
-- File structure (that's STRUCTURE.md)
-- Architectural patterns (that's ARCHITECTURE.md)
-- Every dependency in package.json (only critical ones)
-- Implementation details (defer to code)
-
-**When filling this template:**
-- Check package.json for dependencies
-- Note runtime version from .nvmrc or package.json engines
-- Include only dependencies that affect understanding (not every utility)
-- Specify versions only when version matters (breaking changes, compatibility)
-
-**Useful for phase planning when:**
-- Adding new dependencies (check compatibility)
-- Upgrading frameworks (know what's in use)
-- Choosing implementation approach (must work with existing stack)
-- Understanding build requirements
-</guidelines>
+Several files are empty or contain only stubs:
+- `packages/server/src/config.py` — empty (settings referenced but not implemented)
+- `packages/server/src/core/agent_session_manager.py` — empty
+- `packages/server/src/models/state.py` — empty
+- `packages/server/src/models/session.py` — empty
+- `packages/server/src/services/__init__.py` — empty
+- `packages/server/src/api/chat_routes.py` — empty
+- `packages/server/src/services/ui_action_registry.py` — minimal stub (32 lines)
+- `packages/server/src/services/llm_service.py` — stub (33 lines, echo response)

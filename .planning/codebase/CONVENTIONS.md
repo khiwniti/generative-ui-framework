@@ -1,307 +1,220 @@
-# Coding Conventions Template
+# Conventions
 
-Template for `.planning/codebase/CONVENTIONS.md` - captures coding style and patterns.
+Code style, naming, patterns, and error handling conventions.
 
-**Purpose:** Document how code is written in this codebase. Prescriptive guide for the agent to match existing style.
+## TypeScript/React Conventions
 
----
+### Strict Mode
 
-## File Template
+All TypeScript packages use strict mode (`"strict": true` in `tsconfig.json`):
+- `noUnusedLocals: true`
+- `noUnusedParameters: true`
+- `noFallthroughCasesInSwitch: true`
+- `skipLibCheck: true`
 
-```markdown
-# Coding Conventions
+### Component Style
 
-**Analysis Date:** [YYYY-MM-DD]
+- **Functional components with hooks** — no class components
+- **TypeScript** — all props typed via interfaces or inline types
+- **React.FC** used consistently (`packages/client/src/components/DynamicComponent.tsx`)
+- **Error boundaries** — dynamic content wrapped in `ErrorBoundary`
 
-## Naming Patterns
+**Example** (`packages/client/src/components/DynamicComponent.tsx`):
+```tsx
+export interface DynamicComponentProps {
+    instance: ComponentInstance;
+    onError?: (error: Error) => void;
+}
 
-**Files:**
-- [Pattern: e.g., "kebab-case for all files"]
-- [Test files: e.g., "*.test.ts alongside source"]
-- [Components: e.g., "PascalCase.tsx for React components"]
+export const DynamicComponent: React.FC<DynamicComponentProps> = ({
+    instance,
+    onError,
+}) => {
+    const { registry, componentMap } = useGenerativeUI();
+    const [component, setComponent] = useState<ComponentDefinition | null>(null);
+    // ...
+};
+```
 
-**Functions:**
-- [Pattern: e.g., "camelCase for all functions"]
-- [Async: e.g., "no special prefix for async functions"]
-- [Handlers: e.g., "handleEventName for event handlers"]
+### Hook Conventions
 
-**Variables:**
-- [Pattern: e.g., "camelCase for variables"]
-- [Constants: e.g., "UPPER_SNAKE_CASE for constants"]
-- [Private: e.g., "_prefix for private members" or "no prefix"]
+- Custom hooks prefixed with `use` (`useAgentChat`, `useComponentState`, `useGenerativeUI`)
+- Hooks consume context via `useGenerativeUI()` for shared services
+- Hook return objects with descriptive properties
 
-**Types:**
-- [Interfaces: e.g., "PascalCase, no I prefix"]
-- [Types: e.g., "PascalCase for type aliases"]
-- [Enums: e.g., "PascalCase for enum name, UPPER_CASE for values"]
+### Code Formatting (Prettier)
 
-## Code Style
+`.prettierrc` at root:
+```json
+{
+  "semi": true,
+  "trailingComma": "es5",
+  "singleQuote": true,
+  "printWidth": 100,
+  "tabWidth": 2,
+  "useTabs": false,
+  "arrowParens": "always",
+  "endOfLine": "lf"
+}
+```
 
-**Formatting:**
-- [Tool: e.g., "Prettier with config in .prettierrc"]
-- [Line length: e.g., "100 characters max"]
-- [Quotes: e.g., "single quotes for strings"]
-- [Semicolons: e.g., "required" or "omitted"]
+### ESLint Configuration
 
-**Linting:**
-- [Tool: e.g., "ESLint with eslint.config.js"]
-- [Rules: e.g., "extends airbnb-base, no console in production"]
-- [Run: e.g., "npm run lint"]
+Per-package ESLint (no root `.eslintrc`):
+- Extends: `eslint:recommended`, `plugin:@typescript-eslint/recommended`, `plugin:react/recommended`, `plugin:react-hooks/recommended`
+- Parser: `@typescript-eslint/parser`
+- Extensions: `.ts`, `.tsx`
 
-## Import Organization
+### Import/Export Style
 
-**Order:**
-1. [e.g., "External packages (react, express, etc.)"]
-2. [e.g., "Internal modules (@/lib, @/components)"]
-3. [e.g., "Relative imports (., ..)"]
-4. [e.g., "Type imports (import type {})"]
+- **Barrel exports** — `index.ts` re-exports all public API
+- **Named exports** preferred over default exports
+- **Type imports** — `import type { ... }` for type-only imports
+- **Path aliases** — `@/*` maps to `src/*` in tsconfig
 
-**Grouping:**
-- [Blank lines: e.g., "blank line between groups"]
-- [Sorting: e.g., "alphabetical within each group"]
+### State Management Pattern
 
-**Path Aliases:**
-- [Aliases used: e.g., "@/ for src/, @components/ for src/components/"]
+Client-side state follows observable pattern:
+```typescript
+class StateManager {
+    private state = new Map<string, unknown>();
+    private listeners = new Map<string, Set<StateChangeListener>>();
+
+    set<T>(key: string, value: T): void {
+        const oldValue = this.state.get(key);
+        this.state.set(key, value);
+        this.notifyListeners(key, value, oldValue);
+    }
+}
+```
+
+## Python Conventions
+
+### Type Hints
+
+- **Required** for all function signatures (mypy strict mode)
+- `Optional[T]` for nullable types
+- Pydantic models for data validation
+
+**Example** (`packages/server/src/core/state_manager.py`):
+```python
+async def get(self, session_id: str, key: str, default: Any = None) -> Any:
+    """Get a value from state storage"""
+```
+
+### Code Formatting (Black + Ruff)
+
+- **Black**: line-length 100, target-version py311
+- **Ruff**: select `["E", "F", "I", "N", "W", "UP"]`, ignore E501
+- Per-file ignores: `F401` (unused imports) in `__init__.py`
+
+### Pydantic Models
+
+- `ConfigDict(extra="forbid")` for strict validation (`packages/server/src/models/component.py`)
+- `Field()` with descriptions for all fields
+- Enums for type discriminators (`ComponentType`, `MessageType`)
+
+**Example** (`packages/server/src/models/component.py`):
+```python
+class ComponentDefinition(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(..., description="Unique component identifier")
+    type: ComponentType = Field(..., description="Component type")
+    name: str = Field(..., description="Display name")
+    version: str = Field(default="1.0.0", description="Semantic version")
+```
+
+### Async Patterns
+
+- All I/O operations are async (`async def`)
+- `redis.asyncio` for async Redis operations
+- `pytest-asyncio` with `asyncio_mode = "auto"`
+- `asynccontextmanager` for lifespan management
+
+### Dependency Injection
+
+- Module-level `Optional` variables + setter functions
+- Avoids circular imports between route modules and core services
+- Pattern seen in `component_routes.py`, `state_routes.py`, `chat_routes.py`
+
+### Logging
+
+- Standard `logging` module with module-level loggers
+- Format: `%(asctime)s - %(name)s - %(levelname)s - %(message)s`
+- Structured JSON logging available in `monitoring/logger.py` (not wired into main.py)
 
 ## Error Handling
 
-**Patterns:**
-- [Strategy: e.g., "throw errors, catch at boundaries"]
-- [Custom errors: e.g., "extend Error class, named *Error"]
-- [Async: e.g., "use try/catch, no .catch() chains"]
+### Frontend
 
-**Error Types:**
-- [When to throw: e.g., "invalid input, missing dependencies"]
-- [When to return: e.g., "expected failures return Result<T, E>"]
-- [Logging: e.g., "log error with context before throwing"]
+- **ErrorBoundary** class component wraps dynamic content
+- `onError` callback prop on `DynamicComponent`
+- Try/catch in async operations with user-facing error state
 
-## Logging
+### Backend
 
-**Framework:**
-- [Tool: e.g., "console.log, pino, winston"]
-- [Levels: e.g., "debug, info, warn, error"]
+- **HTTPException** from FastAPI for API errors
+- **try/except** with logging around Redis connections
+- **Graceful degradation** — in-memory fallback when Redis unavailable
+- **ComponentValidator** catches XSS patterns and accessibility issues
 
-**Patterns:**
-- [Format: e.g., "structured logging with context object"]
-- [When: e.g., "log state transitions, external calls"]
-- [Where: e.g., "log at service boundaries, not in utils"]
-
-## Comments
-
-**When to Comment:**
-- [e.g., "explain why, not what"]
-- [e.g., "document business logic, algorithms, edge cases"]
-- [e.g., "avoid obvious comments like // increment counter"]
-
-**JSDoc/TSDoc:**
-- [Usage: e.g., "required for public APIs, optional for internal"]
-- [Format: e.g., "use @param, @returns, @throws tags"]
-
-**TODO Comments:**
-- [Pattern: e.g., "// TODO: description"]
-- [Tracking: e.g., "link to issue number if available"]
-
-## Function Design
-
-**Size:**
-- [e.g., "keep under 50 lines, extract helpers"]
-
-**Parameters:**
-- [e.g., "max 3 parameters, use object for more"]
-- [e.g., "destructure objects in parameter list"]
-
-**Return Values:**
-- [e.g., "explicit returns, no implicit undefined"]
-- [e.g., "return early for guard clauses"]
-
-## Module Design
-
-**Exports:**
-- [e.g., "named exports preferred, default exports for React components"]
-- [e.g., "export from index.ts for public API"]
-
-**Barrel Files:**
-- [e.g., "use index.ts to re-export public API"]
-- [e.g., "avoid circular dependencies"]
-
----
-
-*Convention analysis: [date]*
-*Update when patterns change*
+**Example** (`packages/server/src/core/state_manager.py`):
+```python
+async def connect(self) -> None:
+    try:
+        self.redis_client = await redis.from_url(self.redis_url, ...)
+        await self.redis_client.ping()
+        logger.info(f"State manager connected to Redis at {self.redis_url}")
+    except Exception as e:
+        logger.error(f"Failed to connect to Redis: {e}")
+        logger.warning("State manager running in in-memory mode")
+        self.redis_client = None
 ```
 
-<good_examples>
-```markdown
-# Coding Conventions
+### WebSocket Error Handling
 
-**Analysis Date:** 2025-01-20
+- Connection errors caught in `handle_connection()`
+- Invalid message types logged and ignored
+- Disconnection handled gracefully with cleanup
 
-## Naming Patterns
+## Validation
 
-**Files:**
-- kebab-case for all files (command-handler.ts, user-service.ts)
-- *.test.ts alongside source files
-- index.ts for barrel exports
+### Component Validation
 
-**Functions:**
-- camelCase for all functions
-- No special prefix for async functions
-- handleEventName for event handlers (handleClick, handleSubmit)
+`packages/server/src/components/validator.py`:
+- **XSS detection**: regex patterns for `<script>`, `javascript:`, event handlers, data URIs
+- **Accessibility**: checks for required ARIA attributes
+- **Schema completeness**: validates required fields in component definitions
+- **Severity levels**: info, warning, error, critical
 
-**Variables:**
-- camelCase for variables
-- UPPER_SNAKE_CASE for constants (MAX_RETRIES, API_BASE_URL)
-- No underscore prefix (no private marker in TS)
+### Runtime Validation
 
-**Types:**
-- PascalCase for interfaces, no I prefix (User, not IUser)
-- PascalCase for type aliases (UserConfig, ResponseData)
-- PascalCase for enum names, UPPER_CASE for values (Status.PENDING)
+- **Zod** for client-side runtime validation
+- **Pydantic** for server-side data validation
+- **jsonschema** for component props schema validation
 
-## Code Style
+## Configuration Conventions
 
-**Formatting:**
-- Prettier with .prettierrc
-- 100 character line length
-- Single quotes for strings
-- Semicolons required
-- 2 space indentation
+- **Environment variables** via `python-dotenv` (`.env` file)
+- **CORS origins** from settings (not implemented yet — `config.py` is empty)
+- **Redis URL** hardcoded defaults with env override potential
+- **Vite proxy config** for dev server → backend routing
 
-**Linting:**
-- ESLint with eslint.config.js
-- Extends @typescript-eslint/recommended
-- No console.log in production code (use logger)
-- Run: npm run lint
+## Testing Conventions
 
-## Import Organization
+### TypeScript (Vitest + fast-check)
 
-**Order:**
-1. External packages (react, express, commander)
-2. Internal modules (@/lib, @/services)
-3. Relative imports (./utils, ../types)
-4. Type imports (import type { User })
+- Property-based tests with `fc.assert(fc.property(...))`
+- 100+ iterations per property
+- `@testing-library/react` for component tests
+- Mock fetch with `vi.fn()` and `vi.mock()`
+- Setup files in both `src/test/setup.ts` and `tests/setup.ts`
 
-**Grouping:**
-- Blank line between groups
-- Alphabetical within each group
-- Type imports last within each group
+### Python (pytest + hypothesis)
 
-**Path Aliases:**
-- @/ maps to src/
-- No other aliases defined
-
-## Error Handling
-
-**Patterns:**
-- Throw errors, catch at boundaries (route handlers, main functions)
-- Extend Error class for custom errors (ValidationError, NotFoundError)
-- Async functions use try/catch, no .catch() chains
-
-**Error Types:**
-- Throw on invalid input, missing dependencies, invariant violations
-- Log error with context before throwing: logger.error({ err, userId }, 'Failed to process')
-- Include cause in error message: new Error('Failed to X', { cause: originalError })
-
-## Logging
-
-**Framework:**
-- pino logger instance exported from lib/logger.ts
-- Levels: debug, info, warn, error (no trace)
-
-**Patterns:**
-- Structured logging with context: logger.info({ userId, action }, 'User action')
-- Log at service boundaries, not in utility functions
-- Log state transitions, external API calls, errors
-- No console.log in committed code
-
-## Comments
-
-**When to Comment:**
-- Explain why, not what: // Retry 3 times because API has transient failures
-- Document business rules: // Users must verify email within 24 hours
-- Explain non-obvious algorithms or workarounds
-- Avoid obvious comments: // set count to 0
-
-**JSDoc/TSDoc:**
-- Required for public API functions
-- Optional for internal functions if signature is self-explanatory
-- Use @param, @returns, @throws tags
-
-**TODO Comments:**
-- Format: // TODO: description (no username, using git blame)
-- Link to issue if exists: // TODO: Fix race condition (issue #123)
-
-## Function Design
-
-**Size:**
-- Keep under 50 lines
-- Extract helpers for complex logic
-- One level of abstraction per function
-
-**Parameters:**
-- Max 3 parameters
-- Use options object for 4+ parameters: function create(options: CreateOptions)
-- Destructure in parameter list: function process({ id, name }: ProcessParams)
-
-**Return Values:**
-- Explicit return statements
-- Return early for guard clauses
-- Use Result<T, E> type for expected failures
-
-## Module Design
-
-**Exports:**
-- Named exports preferred
-- Default exports only for React components
-- Export public API from index.ts barrel files
-
-**Barrel Files:**
-- index.ts re-exports public API
-- Keep internal helpers private (don't export from index)
-- Avoid circular dependencies (import from specific files if needed)
-
----
-
-*Convention analysis: 2025-01-20*
-*Update when patterns change*
-```
-</good_examples>
-
-<guidelines>
-**What belongs in CONVENTIONS.md:**
-- Naming patterns observed in the codebase
-- Formatting rules (Prettier config, linting rules)
-- Import organization patterns
-- Error handling strategy
-- Logging approach
-- Comment conventions
-- Function and module design patterns
-
-**What does NOT belong here:**
-- Architecture decisions (that's ARCHITECTURE.md)
-- Technology choices (that's STACK.md)
-- Test patterns (that's TESTING.md)
-- File organization (that's STRUCTURE.md)
-
-**When filling this template:**
-- Check .prettierrc, .eslintrc, or similar config files
-- Examine 5-10 representative source files for patterns
-- Look for consistency: if 80%+ follows a pattern, document it
-- Be prescriptive: "Use X" not "Sometimes Y is used"
-- Note deviations: "Legacy code uses Y, new code should use X"
-- Keep under ~150 lines total
-
-**Useful for phase planning when:**
-- Writing new code (match existing style)
-- Adding features (follow naming patterns)
-- Refactoring (apply consistent conventions)
-- Code review (check against documented patterns)
-- Onboarding (understand style expectations)
-
-**Analysis approach:**
-- Scan src/ directory for file naming patterns
-- Check package.json scripts for lint/format commands
-- Read 5-10 files to identify function naming, error handling
-- Look for config files (.prettierrc, eslint.config.js)
-- Note patterns in imports, comments, function signatures
-</guidelines>
+- Property-based tests with `@given` and `strategies`
+- `@pytest.mark.asyncio` for async tests
+- `AsyncMock` for mocking async dependencies
+- `@pytest.fixture` for test setup
+- Test classes prefixed with `Test`

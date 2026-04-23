@@ -1,255 +1,190 @@
-# Architecture Template
-
-Template for `.planning/codebase/ARCHITECTURE.md` - captures conceptual code organization.
-
-**Purpose:** Document how the code is organized at a conceptual level. Complements STRUCTURE.md (which shows physical file locations).
-
----
-
-## File Template
-
-```markdown
 # Architecture
 
-**Analysis Date:** [YYYY-MM-DD]
+System design, patterns, data flow, and abstractions.
 
-## Pattern Overview
+## Three-Layer Architecture
 
-**Overall:** [Pattern name: e.g., "Monolithic CLI", "Serverless API", "Full-stack MVC"]
+```
+┌─────────────────────────────────────────────────┐
+│              Frontend SDK (React)                │
+│  packages/client/ — @generative-ui/client        │
+│  - GenerativeUIProvider (context)                │
+│  - DynamicComponent (renderer)                   │
+│  - WebSocketClient (real-time)                   │
+│  - StateManager (client-side state)              │
+│  - ComponentRegistry (local cache)               │
+│  - ThemeManager (design system)                  │
+└──────────────────────┬──────────────────────────┘
+                       │ WebSocket (ws://)
+                       │ REST API (/api/*)
+┌──────────────────────┴──────────────────────────┐
+│           Backend Services (FastAPI)             │
+│  packages/server/ — generative-ui-server         │
+│  - WebSocketManager (connection mgmt)            │
+│  - StateManager (Redis persistence)              │
+│  - ComponentRegistry (component storage)         │
+│  - UIActionRegistry (agent tools)                │
+│  - AgentSessionManager (session mgmt)            │
+│  - ComponentValidator (security/a11y)            │
+└──────────────────────┬──────────────────────────┘
+                       │
+┌──────────────────────┴──────────────────────────┐
+│          AI Agent Adapters                       │
+│  packages/server/src/adapters/                   │
+│  - OpenAIAdapter (implemented)                   │
+│  - LangChainAdapter (optional)                   │
+│  - CrewAIAdapter (optional)                      │
+│  - LLMService (stub)                             │
+└─────────────────────────────────────────────────┘
+```
 
-**Key Characteristics:**
-- [Characteristic 1: e.g., "Single executable"]
-- [Characteristic 2: e.g., "Stateless request handling"]
-- [Characteristic 3: e.g., "Event-driven"]
+## Architectural Patterns
 
-## Layers
+### Dependency Injection via Module-Level Globals
 
-[Describe the conceptual layers and their responsibilities]
+The server uses a setter pattern for dependency injection:
+- Route modules (`component_routes.py`, `state_routes.py`, `chat_routes.py`) declare module-level `Optional` variables
+- `main.py` calls setter functions (`set_state_manager()`, `set_component_registry()`, `set_agent_adapter()`) during startup
+- This avoids circular imports while allowing routes to access shared services
 
-**[Layer Name]:**
-- Purpose: [What this layer does]
-- Contains: [Types of code: e.g., "route handlers", "business logic"]
-- Depends on: [What it uses: e.g., "data layer only"]
-- Used by: [What uses it: e.g., "API routes"]
+**Example** (`packages/server/src/api/state_routes.py`):
+```python
+state_manager: Optional[StateManager] = None
 
-**[Layer Name]:**
-- Purpose: [What this layer does]
-- Contains: [Types of code]
-- Depends on: [What it uses]
-- Used by: [What uses it]
+def set_state_manager(manager: StateManager) -> None:
+    global state_manager
+    state_manager = manager
+```
+
+### Adapter Pattern for AI Frameworks
+
+- Abstract base class `AgentAdapter` in `packages/server/src/adapters/base.py`
+- Each concrete adapter (`OpenAIAdapter`, etc.) translates framework-specific APIs to a unified interface
+- `AdapterRegistry` singleton enables adapter discovery and selection
+- Adapters are optional dependencies — import errors are caught gracefully
+
+### Registry Pattern
+
+Three registries manage collections:
+1. **ComponentRegistry** — stores and validates component definitions with JSON Schema
+2. **UIActionRegistry** — maps action names to handler functions (agent tools)
+3. **AdapterRegistry** — maps adapter names to adapter instances
+
+### Context Provider Pattern (Frontend)
+
+- `GenerativeUIProvider` wraps the app with React Context
+- Provides `registry`, `wsClient`, `stateManager`, `componentMap`, `theme` via context
+- `useGenerativeUI()` hook retrieves context values
+- `useComponentRegistry()` convenience hook
+
+### Lifespan Pattern (FastAPI)
+
+- `asynccontextmanager` in `main.py` handles startup/shutdown
+- Startup: connect Redis, register default components
+- Shutdown: disconnect Redis
+- Manager instances created at module level, initialized during lifespan
 
 ## Data Flow
 
-[Describe the typical request/execution lifecycle]
+### Component Creation Flow
 
-**[Flow Name] (e.g., "HTTP Request", "CLI Command", "Event Processing"):**
+1. **Agent** calls `create_component` tool via adapter
+2. **UIActionRegistry** validates component via `ComponentValidator`
+3. **ComponentRegistry** stores definition (Redis + in-memory cache)
+4. **WebSocketManager** broadcasts `component_create` message to all clients
+5. **Client** receives message, updates local `ComponentRegistry`
+6. **DynamicComponent** renders new component using `ComponentMap`
 
-1. [Entry point: e.g., "User runs command"]
-2. [Processing step: e.g., "Router matches path"]
-3. [Processing step: e.g., "Controller validates input"]
-4. [Processing step: e.g., "Service executes logic"]
-5. [Output: e.g., "Response returned"]
+### State Synchronization Flow
 
-**State Management:**
-- [How state is handled: e.g., "Stateless - no persistent state", "Database per request", "In-memory cache"]
+1. **Client** calls `stateManager.set(key, value)`
+2. If `autoSync` enabled, message sent via `WebSocketClient`
+3. **Server** `StateManager` receives message, updates Redis
+4. **Server** broadcasts `state_update` to other connected clients
+5. **Other clients** receive broadcast, update local state, notify listeners
+6. Optimistic updates applied immediately before server confirmation
 
-## Key Abstractions
+### Agent Chat Flow
 
-[Core concepts/patterns used throughout the codebase]
+1. **User** sends message via chat UI
+2. **Client** sends to server (currently no `/api/chat` implementation)
+3. **Server** routes to `agent_adapter.chat()`
+4. **Adapter** calls LLM via `LLMService` (currently stub)
+5. **LLM** may request tool calls (component/state operations)
+6. **Adapter** executes tool calls via `UIActionRegistry`
+7. **Response** sent back to client via WebSocket
 
-**[Abstraction Name]:**
-- Purpose: [What it represents]
-- Examples: [e.g., "UserService, ProjectService"]
-- Pattern: [e.g., "Singleton", "Factory", "Repository"]
+## Core Services
 
-**[Abstraction Name]:**
-- Purpose: [What it represents]
-- Examples: [Concrete examples]
-- Pattern: [Pattern used]
+### WebSocketManager (`packages/server/src/core/websocket_manager.py`, 281 lines)
 
-## Entry Points
+- Connection lifecycle: `connect()`, `disconnect()`, `handle_connection()`
+- Session management: tracks active connections by session ID
+- Message routing: dispatches messages to registered handlers by `MessageType`
+- Heartbeat: background task sends pings at configurable interval
+- Broadcast: sends messages to all connections or specific session
+- **Not integrated into main.py lifespan** — connections not cleaned up on shutdown
 
-[Where execution begins]
+### StateManager (`packages/server/src/core/state_manager.py`, 328 lines)
 
-**[Entry Point]:**
-- Location: [Brief: e.g., "src/index.ts", "API Gateway triggers"]
-- Triggers: [What invokes it: e.g., "CLI invocation", "HTTP request"]
-- Responsibilities: [What it does: e.g., "Parse args, route to command"]
+- Redis-backed key-value store with session isolation
+- Keys: `genui:{session_id}:{key}`
+- In-memory fallback when Redis unavailable
+- Transaction logging: records all state changes with timestamps
+- Pub/sub: listens for state changes from other server instances
+- Operations: `get`, `set`, `delete`, `get_all_keys`, `get_transaction_log`
 
-## Error Handling
+### ComponentRegistry (`packages/server/src/core/component_registry.py`, 352 lines)
 
-**Strategy:** [How errors are handled: e.g., "Exception bubbling to top-level handler", "Per-route error middleware"]
+- Redis-backed component definition store
+- In-memory cache (`components_cache` dict)
+- JSON Schema validation via `jsonschema` library
+- Version tracking per component
+- Operations: `register`, `update`, `delete`, `get`, `list`, `validate`
 
-**Patterns:**
-- [Pattern: e.g., "try/catch at controller level"]
-- [Pattern: e.g., "Error codes returned to user"]
+### UIActionRegistry (`packages/server/src/core/ui_action_registry.py`, 436 lines)
 
-## Cross-Cutting Concerns
-
-[Aspects that affect multiple layers]
-
-**Logging:**
-- [Approach: e.g., "Winston logger, injected per-request"]
-
-**Validation:**
-- [Approach: e.g., "Zod schemas at API boundary"]
-
-**Authentication:**
-- [Approach: e.g., "JWT middleware on protected routes"]
-
----
-
-*Architecture analysis: [date]*
-*Update when major patterns change*
-```
-
-<good_examples>
-```markdown
-# Architecture
-
-**Analysis Date:** 2025-01-20
-
-## Pattern Overview
-
-**Overall:** CLI Application with Plugin System
-
-**Key Characteristics:**
-- Single executable with subcommands
-- Plugin-based extensibility
-- File-based state (no database)
-- Synchronous execution model
-
-## Layers
-
-**Command Layer:**
-- Purpose: Parse user input and route to appropriate handler
-- Contains: Command definitions, argument parsing, help text
-- Location: `src/commands/*.ts`
-- Depends on: Service layer for business logic
-- Used by: CLI entry point (`src/index.ts`)
-
-**Service Layer:**
-- Purpose: Core business logic
-- Contains: FileService, TemplateService, InstallService
-- Location: `src/services/*.ts`
-- Depends on: File system utilities, external tools
-- Used by: Command handlers
-
-**Utility Layer:**
-- Purpose: Shared helpers and abstractions
-- Contains: File I/O wrappers, path resolution, string formatting
-- Location: `src/utils/*.ts`
-- Depends on: Node.js built-ins only
-- Used by: Service layer
-
-## Data Flow
-
-**CLI Command Execution:**
-
-1. User runs: `gsd new-project`
-2. Commander parses args and flags
-3. Command handler invoked (`src/commands/new-project.ts`)
-4. Handler calls service methods (`src/services/project.ts` → `create()`)
-5. Service reads templates, processes files, writes output
-6. Results logged to console
-7. Process exits with status code
-
-**State Management:**
-- File-based: All state lives in `.planning/` directory
-- No persistent in-memory state
-- Each command execution is independent
+- Exposes backend operations as agent-callable tools
+- Default actions: `create_component`, `update_component`, `delete_component`, `get_component`, `set_state`, `get_state`, `delete_state`
+- Component validation before action execution
+- Action registration for custom operations
+- Generates OpenAI function tool definitions for LLM
 
 ## Key Abstractions
 
-**Service:**
-- Purpose: Encapsulate business logic for a domain
-- Examples: `src/services/file.ts`, `src/services/template.ts`, `src/services/project.ts`
-- Pattern: Singleton-like (imported as modules, not instantiated)
+### Message Protocol
 
-**Command:**
-- Purpose: CLI command definition
-- Examples: `src/commands/new-project.ts`, `src/commands/plan-phase.ts`
-- Pattern: Commander.js command registration
+Unified message type across client and server (`MessageType` enum):
+- Connection management: `CONNECT`, `DISCONNECT`, `PING`, `PONG`
+- State: `STATE_GET`, `STATE_SET`, `STATE_DELETE`, `STATE_UPDATE`
+- Components: `COMPONENT_CREATE`, `COMPONENT_UPDATE`, `COMPONENT_DELETE`, `COMPONENT_GET`
+- Navigation: `NAVIGATE`
+- Agent: `AGENT_ACTION`, `AGENT_RESPONSE`
+- Errors: `ERROR`
 
-**Template:**
-- Purpose: Reusable document structures
-- Examples: PROJECT.md, PLAN.md templates
-- Pattern: Markdown files with substitution variables
+### Component Model
+
+- `ComponentDefinition` — schema, metadata, version (server-side)
+- `ComponentInstance` — runtime instance with props and children (both)
+- `ComponentType` enum — BUTTON, INPUT, CARD, TEXT, CONTAINER, FORM, SELECT, CHECKBOX, RADIO, CUSTOM
+
+### Theme System (Frontend)
+
+- `ThemeManager` — manages CSS custom properties on `:root`
+- Three-level token hierarchy: component > page > global
+- `Theme` type with colors, spacing, typography, shadows, borders
+- Default theme provided
+
+### AG-UI Protocol (`packages/client/src/protocol/`)
+
+- Event-based protocol for agent communication
+- `AGUIEventEmitter` — event dispatch
+- `AgentClient` — WebSocket connection management for agents
+- Events: lifecycle (run start/finish/error), messages (text chunk/end), tools (call start/end), state (snapshot/delta)
 
 ## Entry Points
 
-**CLI Entry:**
-- Location: `src/index.ts`
-- Triggers: User runs `gsd <command>`
-- Responsibilities: Register commands, parse args, display help
-
-**Commands:**
-- Location: `src/commands/*.ts`
-- Triggers: Matched command from CLI
-- Responsibilities: Validate input, call services, format output
-
-## Error Handling
-
-**Strategy:** Throw exceptions, catch at command level, log and exit
-
-**Patterns:**
-- Services throw Error with descriptive messages
-- Command handlers catch, log error to stderr, exit(1)
-- Validation errors shown before execution (fail fast)
-
-## Cross-Cutting Concerns
-
-**Logging:**
-- Console.log for normal output
-- Console.error for errors
-- Chalk for colored output
-
-**Validation:**
-- Zod schemas for config file parsing
-- Manual validation in command handlers
-- Fail fast on invalid input
-
-**File Operations:**
-- FileService abstraction over fs-extra
-- All paths validated before operations
-- Atomic writes (temp file + rename)
-
----
-
-*Architecture analysis: 2025-01-20*
-*Update when major patterns change*
-```
-</good_examples>
-
-<guidelines>
-**What belongs in ARCHITECTURE.md:**
-- Overall architectural pattern (monolith, microservices, layered, etc.)
-- Conceptual layers and their relationships
-- Data flow / request lifecycle
-- Key abstractions and patterns
-- Entry points
-- Error handling strategy
-- Cross-cutting concerns (logging, auth, validation)
-
-**What does NOT belong here:**
-- Exhaustive file listings (that's STRUCTURE.md)
-- Technology choices (that's STACK.md)
-- Line-by-line code walkthrough (defer to code reading)
-- Implementation details of specific features
-
-**File paths ARE welcome:**
-Include file paths as concrete examples of abstractions. Use backtick formatting: `src/services/user.ts`. This makes the architecture document actionable for the agent when planning.
-
-**When filling this template:**
-- Read main entry points (index, server, main)
-- Identify layers by reading imports/dependencies
-- Trace a typical request/command execution
-- Note recurring patterns (services, controllers, repositories)
-- Keep descriptions conceptual, not mechanical
-
-**Useful for phase planning when:**
-- Adding new features (where does it fit in the layers?)
-- Refactoring (understanding current patterns)
-- Identifying where to add code (which layer handles X?)
-- Understanding dependencies between components
-</guidelines>
+- **Server**: `packages/server/src/main.py` — FastAPI app, `uvicorn src.main:app --reload`
+- **Client SDK**: `packages/client/src/index.ts` — barrel exports all public API
+- **Example App**: `packages/example-agent-chat/` — demo agent chat with forms
+- **Demo App**: `packages/demo/` — minimal chat demo with mock server
