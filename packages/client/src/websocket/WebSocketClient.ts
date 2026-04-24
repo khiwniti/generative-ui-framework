@@ -142,7 +142,7 @@ export class WebSocketClient {
         if (!this.ws) return;
 
         this.ws.onopen = () => {
-            console.log("WebSocket connected");
+            console.debug("[GenUI] WebSocket connected");
             this.reconnectAttempts = 0;
             this.setStatus(ConnectionStatus.CONNECTED);
             this.startHeartbeat();
@@ -164,7 +164,7 @@ export class WebSocketClient {
         };
 
         this.ws.onclose = () => {
-            console.log("WebSocket disconnected");
+            console.debug("[GenUI] WebSocket disconnected");
             this.cleanup();
             if (this.config.reconnect) {
                 this.scheduleReconnect();
@@ -227,7 +227,7 @@ export class WebSocketClient {
             this.config.reconnectMaxInterval
         );
 
-        console.log(`Reconnecting in ${delay}ms (attempt ${this.reconnectAttempts + 1})`);
+        console.debug(`[GenUI] Reconnecting in ${delay}ms (attempt ${this.reconnectAttempts + 1})`);
 
         this.reconnectTimeout = setTimeout(() => {
             this.reconnectAttempts++;
@@ -256,7 +256,7 @@ export class WebSocketClient {
     private flushMessageQueue(): void {
         if (this.messageQueue.length === 0) return;
 
-        console.log(`Flushing ${this.messageQueue.length} queued messages`);
+        console.debug(`[GenUI] Flushing ${this.messageQueue.length} queued messages`);
 
         const queue = [...this.messageQueue];
         this.messageQueue = [];

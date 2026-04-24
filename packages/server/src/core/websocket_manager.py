@@ -45,6 +45,27 @@ class WebSocketManager:
         self.message_handlers[message_type] = handler
         logger.info(f"Registered handler for message type: {message_type}")
 
+    async def start(self) -> None:
+        """Start the heartbeat background task."""
+        if self._heartbeat_task is None or self._heartbeat_task.done():
+            self._heartbeat_task = asyncio.create_task(self._heartbeat_loop())
+            logger.info("WebSocket heartbeat started")
+
+    async def shutdown(self) -> None:
+        """Shut down all connections and the heartbeat task."""
+        # Cancel heartbeat task
+        if self._heartbeat_task and not self._heartbeat_task.done():
+            self._heartbeat_task.cancel()
+            try:
+                await self._heartbeat_task
+            except asyncio.CancelledError:
+                pass
+
+        # Disconnect all clients
+        for session_id in list(self.active_connections.keys()):
+            await self.disconnect(session_id)
+        logger.info("WebSocket manager shutdown complete")
+
     async def connect(self, websocket: WebSocket, session_id: Optional[str] = None) -> str:
         """
         Accept a new WebSocket connection

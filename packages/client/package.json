@@ -81,12 +81,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/user/generative-ui-framework.git"
+    "url": "git+https://github.com/khiwniti/generative-ui-framework.git"
   },
   "bugs": {
-    "url": "https://github.com/user/generative-ui-framework/issues"
+    "url": "https://github.com/khiwniti/generative-ui-framework/issues"
   },
-  "homepage": "https://github.com/user/generative-ui-framework#readme",
+  "homepage": "https://github.com/khiwniti/generative-ui-framework#readme",
   "engines": {
     "node": ">=18.0.0",
     "npm": ">=9.0.0"

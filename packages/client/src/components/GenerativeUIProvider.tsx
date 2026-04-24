@@ -26,6 +26,7 @@ interface GenerativeUIContextValue {
     stateManager?: StateManager;
     componentMap: ComponentMap;
     themeManager: ThemeManager;
+    apiUrl: string;
 }
 
 const GenerativeUIContext = createContext<GenerativeUIContextValue | null>(
@@ -92,6 +93,7 @@ export const GenerativeUIProvider: React.FC<GenerativeUIProviderProps> = ({
             stateManager,
             componentMap,
             themeManager,
+            apiUrl: config.apiUrl ?? "http://localhost:8000",
         };
     }, [config]);
 

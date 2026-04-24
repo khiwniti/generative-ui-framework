@@ -22,7 +22,7 @@ export function useAgentChat(sessionId: string) {
         const history = await agentClient.getSessionHistory(sessionId);
         const messages: Message[] = history.messages.map((msg) => ({
           id: crypto.randomUUID(),
-          role: msg.role,
+          role: msg.role === 'assistant' ? 'agent' : msg.role,
           content: msg.content,
           timestamp: new Date(msg.timestamp),
         }));
@@ -95,7 +95,7 @@ export function useAgentChat(sessionId: string) {
         });
 
         // Add agent response
-        addMessage({ role: 'assistant', content: response.response });
+        addMessage({ role: 'agent', content: response.response });
 
         // Process any actions returned by agent
         if (response.actions && response.actions.length > 0) {

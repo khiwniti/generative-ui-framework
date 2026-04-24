@@ -9,7 +9,8 @@ from .component import (
     ComponentType,
     ComponentValidationResult,
 )
-from .message import Message, MessageType
+from .message import Message, MessageType, MessageRole
+from .agent import AgentResponse, ToolCall
 
 __all__ = [
     "ComponentDefinition",
@@ -19,4 +20,7 @@ __all__ = [
     "ComponentValidationResult",
     "Message",
     "MessageType",
+    "MessageRole",
+    "AgentResponse",
+    "ToolCall",
 ]

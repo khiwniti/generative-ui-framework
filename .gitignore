@@ -51,3 +51,23 @@ Thumbs.db
 
 # Redis
 dump.rdb
+
+# Python build artifacts
+*.egg-info/
+.eggs/
+
+# Hypothesis test artifacts
+.hypothesis/
+
+# Personal scripts with credentials
+claude-qwen.sh
+
+# Lock files (alternative package managers)
+bun.lock
+pnpm-lock.yaml
+
+# Planning/design artifacts (internal only)
+designs/
+.planning/
+.kiro/
+.specify/

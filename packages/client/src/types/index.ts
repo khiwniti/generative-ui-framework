@@ -30,6 +30,12 @@ export enum MessageType {
   // Agent operations
   AGENT_ACTION = "agent_action",
   AGENT_RESPONSE = "agent_response",
+
+  // Human interlude (Phase 3)
+  CONTROL_TAKEOVER = "control_takeover",
+  CONTROL_RETURN = "control_return",
+  HUMAN_INTERLUDE_START = "human_interlude_start",
+  HUMAN_INTERLUDE_END = "human_interlude_end",
 }
 
 export interface Message {

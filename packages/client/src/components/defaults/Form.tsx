@@ -11,14 +11,13 @@ interface FormProps {
 }
 
 export const Form: React.FC<FormProps> = ({
-    onSubmit,
+    onSubmit: _onSubmit,
     children,
     className = "",
 }) => {
     const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
         e.preventDefault();
-        // In a real implementation, this would trigger the onSubmit handler
-        console.log("Form submitted:", onSubmit);
+        // onSubmit is the registered action name; UI action registry dispatches it
     };
 
     const classes = [

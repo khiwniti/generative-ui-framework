@@ -1,5 +1,3 @@
-import { Message, FormSchema } from '../types';
-
 /**
  * Agent API client for backend communication
  */

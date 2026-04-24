@@ -51,6 +51,7 @@ class UIActionRegistry:
         self.websocket_manager = websocket_manager
         self.enable_validation = enable_validation
         self.actions: Dict[str, UIAction] = {}
+        self.control_manager = None  # Set via set_control_manager()
 
         # Register default actions
         self._register_default_actions()
@@ -226,7 +227,7 @@ class UIActionRegistry:
         return tools
 
     async def execute_action(
-        self, name: str, parameters: Dict[str, Any]
+        self, name: str, parameters: Dict[str, Any], session_id: Optional[str] = None
     ) -> Dict[str, Any]:
         """
         Execute a UI action
@@ -234,6 +235,7 @@ class UIActionRegistry:
         Args:
             name: Action name
             parameters: Action parameters
+            session_id: Session ID for control gating check
 
         Returns:
             Action result
@@ -241,6 +243,10 @@ class UIActionRegistry:
         Raises:
             ValueError: If action not found or execution fails
         """
+        # Control gating: block AI actions when human has control
+        if session_id and self.control_manager:
+            await self.control_manager.check_and_gate(session_id)
+
         action = self.get_action(name)
         if not action:
             raise ValueError(f"Action not found: {name}")
@@ -251,6 +257,10 @@ class UIActionRegistry:
         # Execute handler
         result = await action.handler(parameters)
         return result
+
+    def set_control_manager(self, control_manager) -> None:
+        """Set the control manager for human interlude gating."""
+        self.control_manager = control_manager
 
     # Default Action Handlers
 

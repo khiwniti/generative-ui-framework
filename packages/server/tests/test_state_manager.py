@@ -338,7 +338,7 @@ class TestRedisKeyGeneration:
 
     def test_redis_key_format(self, state_manager):
         """Redis keys follow expected format"""
-        key = state_manager._get_redis_key("session123", "mykey")
+        key = state_manager._make_key("session123", "mykey")
         assert key == "genui:session123:mykey"
 
     @given(
@@ -353,7 +353,7 @@ class TestRedisKeyGeneration:
         """
         Property: Different (session_id, key) pairs produce different Redis keys
         """
-        redis_key = state_manager._get_redis_key(session_id, key)
+        redis_key = state_manager._make_key(session_id, key)
         assert redis_key.startswith("genui:")
         assert session_id in redis_key
         assert key in redis_key

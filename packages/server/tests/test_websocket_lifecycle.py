@@ -9,7 +9,7 @@ from hypothesis import given, strategies as st, settings
 from fastapi.testclient import TestClient
 
 from src.main import app, ws_manager
-from src.models.message import Message, MessageType
+from src.models.message import Message, MessageType, MessageType
 
 
 @pytest.fixture(autouse=True)
@@ -57,8 +57,7 @@ class TestWebSocketConnectionLifecycle:
                 session_id = connect_msg["session_id"]
 
                 # Send ping
-                ping_msg = Message(
-                    type=MessageType.PING, session_id=session_id, request_id="test-ping-1"
+                ping_msg = Message(type=MessageType.PING, session_id=session_id, request_id="test-ping-1"
                 )
                 websocket.send_json(ping_msg.model_dump(mode="json"))
 
@@ -92,8 +91,7 @@ class TestWebSocketConnectionLifecycle:
                 session_id = connect_msg["session_id"]
 
                 # Send message with type that has no handler
-                msg = Message(
-                    type=MessageType.STATE_GET, session_id=session_id, request_id="test-req-1"
+                msg = Message(type=MessageType.STATE_GET, session_id=session_id, request_id="test-req-1"
                 )
                 websocket.send_json(msg.model_dump(mode="json"))
 

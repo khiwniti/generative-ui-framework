@@ -38,6 +38,20 @@ class MessageType(str, Enum):
     AGENT_ACTION = "agent_action"
     AGENT_RESPONSE = "agent_response"
 
+    # Human interlude (Phase 3)
+    CONTROL_TAKEOVER = "control_takeover"
+    CONTROL_RETURN = "control_return"
+    HUMAN_INTERLUDE_START = "human_interlude_start"
+    HUMAN_INTERLUDE_END = "human_interlude_end"
+
+
+class MessageRole(str, Enum):
+    """Roles for chat messages"""
+    SYSTEM = "system"
+    USER = "user"
+    ASSISTANT = "assistant"
+    TOOL = "tool"
+
 
 class Message(BaseModel):
     """Base message model for WebSocket communication"""
@@ -49,4 +63,10 @@ class Message(BaseModel):
     data: Optional[dict[str, Any]] = Field(default_factory=dict, description="Message payload")
     request_id: Optional[str] = Field(None, description="Request ID for correlation")
     timestamp: Optional[float] = Field(None, description="Message timestamp")
+    # Chat message fields (used by adapters)
+    role: Optional[MessageRole] = Field(None, description="Role in conversation")
+    content: Optional[str] = Field(None, description="Message text content")
+
+
+__all__ = ["MessageType", "Message", "MessageRole"]
 

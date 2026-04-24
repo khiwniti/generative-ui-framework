@@ -5,14 +5,17 @@ Defines the contract that all agent framework adapters must implement.
 Supports OpenAI, LangChain, CrewAI, AutoGen, and custom adapters.
 """
 
+from __future__ import annotations
+
 from abc import ABC, abstractmethod
-from typing import List, Dict, Any, Optional, AsyncIterator
+from typing import List, Dict, Any, Optional, AsyncIterator, TYPE_CHECKING
 from pydantic import BaseModel
 
+if TYPE_CHECKING:
+    from ..services.llm_service import LLMService
 from ..models.agent import Message, AgentResponse, ToolCall
-from ..services.llm_service import LLMService
-from ..services.ui_action_registry import UIActionRegistry
-from ..services.agent_session_manager import AgentSessionManager
+from ..core.ui_action_registry import UIActionRegistry
+from ..core.agent_session_manager import AgentSessionManager
 
 
 class AgentAdapter(ABC):
@@ -109,22 +112,19 @@ class AgentAdapter(ABC):
     ) -> Any:
         """
         Execute a UI action/tool.
-        
+
         Args:
             tool_name: Name of tool to execute
             arguments: Tool arguments
             session_id: Session identifier
-            
+
         Returns:
             Tool execution result
         """
-        action = self.ui_actions.get_action(tool_name)
-        if not action:
-            raise ValueError(f"Unknown tool: {tool_name}")
-            
-        # Execute the action
-        result = await action.handler(arguments, session_id=session_id)
-        
+        # Use execute_action which includes control gating
+        result = await self.ui_actions.execute_action(
+            tool_name, arguments, session_id=session_id
+        )
         return result
         
     def _build_system_prompt(self) -> str:
@@ -136,22 +136,22 @@ class AgentAdapter(ABC):
         """
         actions_desc = "\n".join([
             f"- {action.name}: {action.description}"
-            for action in self.ui_actions.get_actions()
+            for action in self.ui_actions.actions.values()
         ])
         
-        return f"""You are an AI assistant that can dynamically generate and control UI components.
+        return f"""You are an AI assistant that dynamically generates UI components using tool calls.
 
-You have access to the following UI actions:
+Available tools:
 {actions_desc}
 
-When a user asks you to create or modify UI, use these actions to:
-1. Create components (buttons, forms, cards, etc.)
-2. Update component properties (styling, text, behavior)
-3. Manage application state
-4. Show notifications
+CRITICAL RULES:
+- ALWAYS call tools directly using the function calling API — never write JSON in your text
+- Call multiple tools in sequence to build complex UIs
+- Keep your text responses short and conversational (1-2 sentences max)
+- Do NOT explain what JSON you would use — just call the tool
+- Do NOT output code blocks, markdown, or raw JSON in your reply
 
-Always provide helpful, clear responses and use the UI actions to fulfill user requests.
-Be proactive in creating useful UI components based on user needs."""
+Example: if asked "make a login form", call create_component for a card, then input fields, then a button — and say "Here's your login form!" in text."""
 
 
 class AdapterRegistry:
