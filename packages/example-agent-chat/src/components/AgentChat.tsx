@@ -3,27 +3,17 @@ import { useAgentChat } from '../hooks/useAgentChat';
 import { Message } from './Message';
 import { DynamicForm } from './DynamicForm';
 
-interface AgentChatProps {
-  sessionId?: string;
-  onFormSubmit?: (formId: string, values: Record<string, unknown>) => void;
-}
-
-export const AgentChat: React.FC<AgentChatProps> = ({
-  sessionId = crypto.randomUUID(),
-  onFormSubmit,
+// Isolated ChatInput component prevents parent re-renders on every keystroke
+// This is critical for Generative UI performance where chat history contains heavy components
+const ChatInput: React.FC<{ onSend: (message: string) => void; disabled: boolean }> = ({
+  onSend,
+  disabled,
 }) => {
-  const { session, sendMessage, submitForm, clearForm } = useAgentChat(sessionId);
   const [inputValue, setInputValue] = useState('');
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-
-  // Auto-scroll to bottom when new messages arrive
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [session.messages, session.currentForm]);
 
   const handleSend = () => {
     if (inputValue.trim()) {
-      sendMessage(inputValue);
+      onSend(inputValue);
       setInputValue('');
     }
   };
@@ -34,6 +24,69 @@ export const AgentChat: React.FC<AgentChatProps> = ({
       handleSend();
     }
   };
+
+  return (
+    <div
+      style={{
+        padding: '16px',
+        borderTop: '1px solid #dee2e6',
+        backgroundColor: '#ffffff',
+      }}
+    >
+      <div style={{ display: 'flex', gap: '8px' }}>
+        <input
+          type="text"
+          value={inputValue}
+          onChange={(e) => setInputValue(e.target.value)}
+          onKeyPress={handleKeyPress}
+          placeholder="Type your message..."
+          disabled={disabled}
+          style={{
+            flex: 1,
+            padding: '10px 12px',
+            borderRadius: '4px',
+            border: '1px solid #ced4da',
+            fontSize: '14px',
+            outline: 'none',
+          }}
+        />
+        <button
+          onClick={handleSend}
+          disabled={!inputValue.trim() || disabled}
+          style={{
+            padding: '10px 20px',
+            backgroundColor: inputValue.trim() && !disabled ? '#007bff' : '#6c757d',
+            color: '#ffffff',
+            border: 'none',
+            borderRadius: '4px',
+            fontSize: '14px',
+            fontWeight: 500,
+            cursor: inputValue.trim() && !disabled ? 'pointer' : 'not-allowed',
+          }}
+        >
+          Send
+        </button>
+      </div>
+    </div>
+  );
+};
+
+interface AgentChatProps {
+  sessionId?: string;
+  onFormSubmit?: (formId: string, values: Record<string, unknown>) => void;
+}
+
+export const AgentChat: React.FC<AgentChatProps> = ({
+  sessionId = crypto.randomUUID(),
+  onFormSubmit,
+}) => {
+  const { session, sendMessage, submitForm, clearForm } = useAgentChat(sessionId);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  // Auto-scroll to bottom when new messages arrive
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [session.messages, session.currentForm]);
 
   const handleFormSubmit = (values: Record<string, unknown>) => {
     submitForm(values);
@@ -132,49 +185,8 @@ export const AgentChat: React.FC<AgentChatProps> = ({
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Input Area */}
-      <div
-        style={{
-          padding: '16px',
-          borderTop: '1px solid #dee2e6',
-          backgroundColor: '#ffffff',
-        }}
-      >
-        <div style={{ display: 'flex', gap: '8px' }}>
-          <input
-            type="text"
-            value={inputValue}
-            onChange={(e) => setInputValue(e.target.value)}
-            onKeyPress={handleKeyPress}
-            placeholder="Type your message..."
-            disabled={session.isAgentTyping}
-            style={{
-              flex: 1,
-              padding: '10px 12px',
-              borderRadius: '4px',
-              border: '1px solid #ced4da',
-              fontSize: '14px',
-              outline: 'none',
-            }}
-          />
-          <button
-            onClick={handleSend}
-            disabled={!inputValue.trim() || session.isAgentTyping}
-            style={{
-              padding: '10px 20px',
-              backgroundColor: inputValue.trim() && !session.isAgentTyping ? '#007bff' : '#6c757d',
-              color: '#ffffff',
-              border: 'none',
-              borderRadius: '4px',
-              fontSize: '14px',
-              fontWeight: 500,
-              cursor: inputValue.trim() && !session.isAgentTyping ? 'pointer' : 'not-allowed',
-            }}
-          >
-            Send
-          </button>
-        </div>
-      </div>
+      {/* Input Area - Extracted to prevent re-renders of the main chat feed on every keystroke */}
+      <ChatInput onSend={sendMessage} disabled={session.isAgentTyping} />
 
       <style>{`
         @keyframes blink {

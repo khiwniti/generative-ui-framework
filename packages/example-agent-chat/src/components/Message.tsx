@@ -1,11 +1,11 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { Message as MessageType } from '../types';
 
 interface MessageProps {
   message: MessageType;
 }
 
-export const Message: React.FC<MessageProps> = ({ message }) => {
+export const Message: React.FC<MessageProps> = memo(({ message }) => {
   const isUser = message.role === 'user';
   const isSystem = message.role === 'system';
 
@@ -42,4 +42,4 @@ export const Message: React.FC<MessageProps> = ({ message }) => {
       </div>
     </div>
   );
-};
+});
