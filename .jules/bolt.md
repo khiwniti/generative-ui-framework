@@ -1,0 +1,3 @@
+## 2026-04-24 - [Isolate Input State for Generative UI Performance]
+**Learning:** In Generative UI, input state must be isolated from the main chat feed. Unlike text-only chats, GenUI feeds contain heavy interactive components (forms, charts, etc.). If input state is in the parent, typing causes massive lag as it tries to reconcile complex UI components on every keystroke.
+**Action:** Always extract `ChatInput` to its own component to prevent O(N) re-renders (where N = number of messages/components) on every keystroke. Also apply `React.memo` to list items like `Message` as a secondary defense.
